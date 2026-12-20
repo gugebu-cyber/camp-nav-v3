@@ -1,4 +1,4 @@
-const CACHE_NAME = "camp-nav-v3-p1-20261221-3";
+const CACHE_NAME = "camp-nav-v3-p1-20261221-4";
 const CORE_ASSETS = [
   "./",
   "./index.html",
