@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#234232">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="キャンプナビ">
+  <title>我が家のキャンプナビ v3 (P0)</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 class="app-title">我が家のキャンプナビ v3</h1>
+      <p class="app-sub" id="statusLine">オフライン対応・ローカル保存（P0）</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-ghost" id="quickBackupBtn">JSON保存</button>
+  </header>
+
+  <div class="banner warn hidden" id="backupBanner"></div>
+
+  <main class="container" id="viewRoot"></main>
+
+  <nav class="bottom-nav" aria-label="メインメニュー">
+    <button type="button" class="nav-btn active" data-tab="home">ホーム</button>
+    <button type="button" class="nav-btn" data-tab="camps">探す</button>
+    <button type="button" class="nav-btn" data-tab="plan">計画</button>
+    <button type="button" class="nav-btn" data-tab="lists">持ち物/買</button>
+    <button type="button" class="nav-btn" data-tab="logs">記録</button>
+    <button type="button" class="nav-btn" data-tab="settings">設定</button>
+  </nav>
+
+  <dialog id="modalDialog" class="modal">
+    <div class="modal-body" id="modalContent"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
