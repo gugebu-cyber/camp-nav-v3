@@ -1,4 +1,4 @@
-const CACHE_NAME = "camp-nav-v3-p0-20261220";
+const CACHE_NAME = "camp-nav-v3-p1-20261221-2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -26,12 +26,9 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-
-  // OpenStreetMap タイルと外部CDNは規約配慮のためSWキャッシュせずオンライン時のみ取得
   if (url.hostname.includes("tile.openstreetmap.org") || url.origin !== self.location.origin) {
     return;
   }
-
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
