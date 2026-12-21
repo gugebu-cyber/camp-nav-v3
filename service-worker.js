@@ -1,4 +1,4 @@
-const CACHE_NAME = "camp-nav-v3-p1-20261221-7";
+const CACHE_NAME = "camp-nav-v3-p1-20261222-8";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -26,7 +26,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.hostname.includes("tile.openstreetmap.org") || url.origin !== self.location.origin) {
+  if (
+    url.hostname.includes("tile.openstreetmap.org") ||
+    url.hostname.includes("api.open-meteo.com") ||
+    url.origin !== self.location.origin
+  ) {
     return;
   }
   event.respondWith(
