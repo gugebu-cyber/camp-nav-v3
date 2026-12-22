@@ -666,3 +666,37 @@ body {
   max-height: none !important;
   object-fit: cover !important;
 }
+/* 下側（ロゴ）を基準に切り抜いて、時計のすぐ下にロゴを配置 */
+html,
+body {
+  background: #f5f2ea !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.topbar {
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border: none !important;
+  display: block !important;
+}
+
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: calc(env(safe-area-inset-top, 44px) + 60px) !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center bottom !important;
+}
