@@ -633,3 +633,36 @@ body {
   max-height: none !important;
   object-fit: cover !important;
 }
+/* ステータスバー裏の白を消して、1枚の星空ロゴだけでてっぺんから表示 */
+html,
+body {
+  background: #142238 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.topbar {
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border: none !important;
+  display: block !important;
+}
+
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  object-fit: cover !important;
+}
