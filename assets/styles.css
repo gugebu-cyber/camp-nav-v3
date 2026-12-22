@@ -363,3 +363,59 @@ input[type="date"], input[type="time"] {
   gap: 10px;
   justify-content: center;
 }
+/* ヘッダー帯の縮小・ロゴ＆タイトル表示 */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  min-height: 44px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-header__logo {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.app-header__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 設備バッジ・持ち物写真サムネイル */
+.facility-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.facility-badge {
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.gear-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: pointer;
+}
