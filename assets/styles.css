@@ -585,3 +585,24 @@ body {
   object-fit: cover !important;
   object-position: center bottom !important;
 }
+/* ステータスバー裏を星空画像にして、ロゴが切れない高さに調整 */
+.topbar {
+  background: #142238 url("./56D5B5CE-53DF-4E82-81DB-A3E323E8C172.jpeg") center top / cover no-repeat !important;
+  padding-top: env(safe-area-inset-top, 44px) !important;
+  padding-bottom: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  display: block !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: 76px !important; /* ロゴと炎が余裕で入る高さ */
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center bottom !important;
+}
