@@ -242,11 +242,7 @@ function openLightbox(src, options = {}) {
 function renderHeaderBrand() {
   const titleEl = document.querySelector(".app-title");
   if (titleEl) {
-    const title = esc(state.meta.appTitle || "我が家のキャンプナビ");
-    const logo = state.meta.logoDataUrl
-      ? `<img src="${state.meta.logoDataUrl}" alt="ロゴ" class="app-header__logo">`
-      : "";
-    titleEl.innerHTML = `<span class="app-header__brand">${logo}<span class="app-header__title">${title}</span></span>`;
+    titleEl.innerHTML = `<img src="./assets/27D39BDD-2172-46FA-B890-87CD46530D4D.jpeg" alt="右下キャンプ場" class="app-header__logo-banner">`;
   }
 }
 function renderCoverBanner() {
