@@ -550,3 +550,38 @@ body {
   object-fit: cover !important;
   object-position: center 75% !important;
 }
+/* ステータスバー（時計の裏）を星空にして、そのすぐ下にロゴを配置 */
+html,
+body {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #f5f2ea !important; /* 本来の背景色 */
+}
+
+.topbar {
+  background: #142238 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border: none !important;
+  overflow: hidden !important;
+  display: block !important;
+}
+
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  /* ステータスバー分(約44〜50px)の星空 ＋ ロゴの高さ */
+  height: calc(env(safe-area-inset-top, 44px) + 64px) !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center bottom !important;
+}
