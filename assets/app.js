@@ -242,7 +242,7 @@ function openLightbox(src, options = {}) {
 function renderHeaderBrand() {
   const titleEl = document.querySelector(".app-title");
   if (titleEl) {
-    titleEl.innerHTML = `<img src="./assets/27D39BDD-2172-46FA-B890-87CD46530D4D.jpeg" alt="右下キャンプ場" class="app-header__logo-banner">`;
+    titleEl.innerHTML = `<img src="./assets/header-logo-night.jpg" alt="右下キャンプ場" class="app-header__logo-banner">`;
   }
 }
 function renderCoverBanner() {
