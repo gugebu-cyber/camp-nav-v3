@@ -451,3 +451,38 @@ input[type="date"], input[type="time"] {
 #statusLine {
   display: none !important;
 }
+/* ヘッダーロゴを歪ませず左右いっぱいに広げる */
+.topbar {
+  padding: 0 !important;
+  height: 60px !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: #234232 !important;
+}
+
+.app-title {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.app-header__logo-banner {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  display: block !important;
+}
+
+#quickBackupBtn,
+#statusLine {
+  display: none !important;
+}
