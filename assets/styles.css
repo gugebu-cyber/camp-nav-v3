@@ -419,3 +419,35 @@ input[type="date"], input[type="time"] {
   border-radius: 6px;
   cursor: pointer;
 }
+/* ヘッダーをロゴ画像専用にし、JSON保存ボタンとステータス文字を非表示 */
+.topbar {
+  background: #234232 !important;
+  padding: 2px 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 58px !important;
+  box-sizing: border-box !important;
+}
+
+.app-title {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+}
+
+.app-header__logo-banner {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 54px !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+
+#quickBackupBtn,
+#statusLine {
+  display: none !important;
+}
