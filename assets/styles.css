@@ -606,3 +606,30 @@ body {
   object-fit: cover !important;
   object-position: center bottom !important;
 }
+/* 2重表示をやめて、1枚の星空ロゴ画像を切れ目なく表示 */
+.topbar {
+  background: none !important;
+  background-image: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border: none !important;
+  display: block !important;
+}
+
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  object-fit: cover !important;
+}
