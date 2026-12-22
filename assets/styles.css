@@ -519,3 +519,34 @@ input[type="date"], input[type="time"] {
   object-position: center 86% !important;
   display: block !important;
 }
+/* 緑の帯を消して、星空ロゴを一番上から表示 */
+html,
+body {
+  background: #142238 !important;
+}
+
+.topbar {
+  background: #142238 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  display: block !important;
+}
+
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: 120px !important;
+  object-fit: cover !important;
+  object-position: center 75% !important;
+}
