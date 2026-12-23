@@ -131,7 +131,7 @@ function formatStayRange(startDateStr, nights = 1) {
   const end = new Date(start);
   end.setDate(start.getDate() + stayNights);
   const fmt = (d) => `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[d.getDay()]}）`;
-  return `${fmt(start)}〜${fmt(end)}${stayNights}泊`;
+  return `${fmt(start)}〜${fmt(end)} ${stayNights}泊`;
 }
 function splitVoiceItems(text = "") {
   return text
@@ -446,7 +446,7 @@ async function loadWeather(lat, lng, targetId) {
     const data = await res.json();
     const d = data.daily;
     if (!d || !d.time) throw new Error();
-    el.innerHTML = d.time.slice(0, 5).map((dt, i) => `<span><strong>${dt.slice(5)}</strong>${weatherText(d.weathercode[i])} ${Math.round(d.temperature_2m_max[i])}℃/${Math.round(d.temperature_2m_min[i])}℃ (${d.precipitation_probability_max[i]}%)</span>`).join("");
+    el.innerHTML = d.time.slice(0, 5).map((dt, i) => `<span><strong>${dt.slice(5)}</strong> ${weatherText(d.weathercode[i])} ${Math.round(d.temperature_2m_max[i])}℃/${Math.round(d.temperature_2m_min[i])}℃ (${d.precipitation_probability_max[i]}%)</span>`).join("");
   } catch (_) { el.textContent = "天気予報を取得できませんでした"; }
 }
 function getPlanWaypoints(plan) {
@@ -478,7 +478,23 @@ function renderHome(root) {
   root.innerHTML = `
     <div class="card">
       <h2>次回のキャンプ予定</h2>
-      ${plan ? ` <p style="margin:0 0 6px;font-size:1.05rem;"><strong>${esc(campName)}</strong></p> <div class="weather-box"> <div class="row" style="justify-content:space-between;margin-bottom:4px;"> <div class="weather-title" style="margin:0;">🌤 現地の天気予報（5日間目安）</div> <a href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;">Yahoo!天気で10日間見る ↗</a> </div> <div class="weather-body" id="homeWeather">読み込み中…</div> <div class="muted" style="font-size:0.72rem;margin-top:4px;">※5日間予報は詳細の住所・座標と連動。手動設定した天気URLは上のリンクに優先反映されます。</div> </div> <div class="highlight-box"> <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div> <div class="${sch.isLate ? "limit-warn" : "muted"}">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div> </div> <div class="detail-list"> <div class="detail-row"><span class="detail-key">日程</span><span class="detail-val">${esc(formatStayRange(plan.date, plan.nights \vert{}\vert{} 1))}</span></div> <div class="detail-row"><span class="detail-key">ルート目安</span><span class="detail-val">約${plan.driveToCampMin || 90}分（朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}）</span></div>
+      ${plan ? `
+        <p style="margin:0 0 6px;font-size:1.05rem;"><strong>${esc(campName)}</strong></p>
+        <div class="weather-box">
+          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+            <div class="weather-title" style="margin:0;">🌤 現地の天気予報（5日間目安）</div>
+            <a href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;">Yahoo!天気で10日間見る ↗</a>
+          </div>
+          <div class="weather-body" id="homeWeather">読み込み中…</div>
+          <div class="muted" style="font-size:0.72rem;margin-top:4px;">※5日間予報は詳細の住所・座標と連動。手動設定した天気URLは上のリンクに優先反映されます。</div>
+        </div>
+        <div class="highlight-box">
+          <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div>
+          <div class="${sch.isLate ? "limit-warn" : "muted"}">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
+        </div>
+        <div class="detail-list">
+          <div class="detail-row"><span class="detail-key">日程</span><span class="detail-val">${esc(formatStayRange(plan.date, plan.nights || 1))}</span></div>
+          <div class="detail-row"><span class="detail-key">ルート目安</span><span class="detail-val">約${plan.driveToCampMin || 90}分（朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}）</span></div>
           <div class="detail-row"><span class="detail-key">設備</span><span class="detail-val">${esc(equipIcons)}</span></div>
           <div class="detail-row"><span class="detail-key">キャンセル料</span><span class="detail-val" style="white-space:pre-wrap;">${esc(plan.cancelPolicy || "要確認")}</span></div>
         </div>
@@ -658,7 +674,7 @@ function renderCamps(root) {
     if (f.power && !c.power) return false;
     if (f.onsenOnly && (!c.onsen || c.onsen === "なし")) return false;
     if (f.winter && !c.winterOpen) return false;
-    if (f.q && !`${c.name}${c.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.q && !`${c.name} ${c.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
   });
   if (f.sort === "drive") items.sort((a, b) => a.driveMinutes - b.driveMinutes);
@@ -739,7 +755,7 @@ function renderCamps(root) {
 function openCampDetailModal(campId) {
   const c = state.camps.find((x) => x.id === campId);
   if (!c) return;
-  const gmapUrl = buildGoogleMapsRouteUrl(`${c.name}${c.area || ""}`);
+  const gmapUrl = buildGoogleMapsRouteUrl(`${c.name} ${c.area || ""}`);
   const yahooWeatherUrl = c.weatherUrl || buildYahooWeatherUrl(c.area || c.name);
   const facIds = getCampFacilityIds(c);
   const dlg = document.getElementById("modalDialog");
@@ -749,7 +765,7 @@ function openCampDetailModal(campId) {
       <h3 style="margin:0;flex:1;word-break:break-word;">${esc(c.name)}</h3>
       <button type="button" id="favCampBtn" aria-label="お気に入り切替" style="background:none;border:none;font-size:1.7rem;line-height:1;cursor:pointer;padding:2px 6px;color:${c.isFavorite ? "#eab308" : "#9ca3af"};">${c.isFavorite ? "★" : "☆"}</button>
     </div>
-    <p class="muted">${esc(c.area || "")} / 概算 ¥${Number(c.feeEstimate \vert{}\vert{} 0).toLocaleString()}（電源 ${esc(c.powerFee || "要確認")}）</p>
+    <p class="muted">${esc(c.area || "")} / 概算 ¥${Number(c.feeEstimate || 0).toLocaleString()}（電源 ${esc(c.powerFee || "要確認")}）</p>
     <div class="facility-badges" style="margin-bottom:8px;">
       ${facIds.map((id) => {
         const opt = FACILITY_OPTIONS.find((o) => o.id === id);
@@ -757,7 +773,7 @@ function openCampDetailModal(campId) {
       }).join("")}
     </div>
     <div class="highlight-box">
-      <div class="schedule-row"><span>チェックイン / アウト</span><strong>${esc(c.checkIn \vert{}\vert{} "13:00")} / ${esc(c.checkOut || "11:00")}</strong></div>
+      <div class="schedule-row"><span>チェックイン / アウト</span><strong>${esc(c.checkIn || "13:00")} / ${esc(c.checkOut || "11:00")}</strong></div>
       <div class="schedule-row"><span>所要時間目安</span><strong>約${c.driveMinutes}分</strong></div>
       <div class="schedule-row"><span>トイレ清潔度</span><strong>${toiletLabel(c.toiletLevel)}</strong></div>
       <div class="schedule-row" style="align-items:flex-start;"><span>キャンセル料</span><strong style="white-space:pre-wrap;text-align:right;">${esc(c.cancelPolicy || "要確認")}</strong></div>
@@ -859,4 +875,364 @@ function openCampEditModal(existing = null) {
         <label>チェックイン<input id="mIn" type="time" value="${esc(c.checkIn || "13:00")}"></label>
         <label>チェックアウト<input id="mOut" type="time" value="${esc(c.checkOut || "11:00")}"></label>
         <label>電源追加料金<input id="mPowerFee" value="${esc(c.powerFee || "要確認")}"></label>
-        <label>トイレ清潔度<select id="mToilet"><option value="3
+        <label>トイレ清潔度<select id="mToilet"><option value="3" ${(c.toiletLevel ?? 3) === 3 ? "selected" : ""}>綺麗</option><option value="2" ${c.toiletLevel === 2 ? "selected" : ""}>普通</option><option value="1" ${c.toiletLevel === 1 ? "selected" : ""}>△</option></select></label>
+        <label>温泉区分<select id="mOnsen"><option ${c.onsen === "近隣" ? "selected" : ""}>近隣</option><option ${c.onsen === "場内" ? "selected" : ""}>場内</option><option ${c.onsen === "なし" ? "selected" : ""}>なし</option></select></label>
+        <label>確認日<input id="mDate" type="date" value="${esc(c.checkedAt || new Date().toISOString().slice(0,10))}"></label>
+      </div>
+      <label>キャンセル料<textarea id="mCancelPolicy" placeholder="例：\n7日前〜：30%\n前日：50%\n当日：100%">${esc(c.cancelPolicy || "")}</textarea></label>
+      <label>公式サイトURL<input id="mOfficial" value="${esc(c.officialUrl || "")}"></label>
+      <label>なっぷURL<input id="mNap" value="${esc(c.napUrl || "")}"></label>
+      <label>Yahoo!天気URL（任意・手動上書き）<input id="mWeatherUrl" type="url" value="${esc(c.weatherUrl || "")}" placeholder="空欄なら住所から自動検索"></label>
+      <div class="row" style="flex-wrap:wrap;">
+        ${FACILITY_OPTIONS.map((opt) => `
+          <label class="row" style="margin:0;"><input type="checkbox" class="mFac" value="${opt.id}" ${currentFac.has(opt.id) ? "checked" : ""}>${opt.icon} ${opt.label}</label>
+        `).join("")}
+        <label class="row" style="margin:0;"><input type="checkbox" id="mCar" ${c.carEntry !== false ? "checked" : ""}>🚗乗入</label>
+        <label class="row" style="margin:0;"><input type="checkbox" id="mWinter" ${c.winterOpen ? "checked" : ""}>❄️冬営業</label>
+      </div>
+      <label>我が家メモ<textarea id="mMemo">${esc(c.memo || "")}</textarea></label>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <button type="button" class="btn" id="mSave">${existing ? "更新する" : "保存する"}</button>
+      <button type="button" class="btn btn-outline" id="mCancel">閉じる</button>
+    </div>
+  `;
+  dlg.showModal();
+  setTimeout(() => { if (document.activeElement) document.activeElement.blur(); }, 10);
+  document.getElementById("mCancel").onclick = () => dlg.close();
+  document.getElementById("mSave").onclick = async () => {
+    const name = document.getElementById("mName").value.trim(); if (!name) return;
+    const rawWeatherUrl = document.getElementById("mWeatherUrl").value.trim();
+    if (rawWeatherUrl && !/^https?:\/\//i.test(rawWeatherUrl)) {
+      alert("Yahoo!天気URLは http:// または https:// から始まるURLを入力してください。");
+      return;
+    }
+    const selectedFac = Array.from(box.querySelectorAll(".mFac:checked")).map((el) => el.value);
+    const onsenVal = document.getElementById("mOnsen").value;
+    const payload = {
+      id: existing ? existing.id : uid("camp"), name, area: document.getElementById("mArea").value.trim(),
+      lat: existing?.lat ?? 34.85, lng: existing?.lng ?? 133.35, driveMinutes: Number(document.getElementById("mDrive").value || 90),
+      feeEstimate: Number(document.getElementById("mFee").value || 0), powerFee: document.getElementById("mPowerFee").value.trim() || "要確認",
+      toiletLevel: Number(document.getElementById("mToilet").value || 2), checkIn: document.getElementById("mIn").value || "13:00",
+      checkOut: document.getElementById("mOut").value || "11:00", cancelPolicy: document.getElementById("mCancelPolicy").value.trim() || "要確認",
+      onsen: onsenVal, officialUrl: document.getElementById("mOfficial").value.trim(),
+      napUrl: document.getElementById("mNap").value.trim(), weatherUrl: rawWeatherUrl, checkedAt: document.getElementById("mDate").value,
+      hotWater: selectedFac.includes("hot_water"), power: selectedFac.includes("power"),
+      facilities: selectedFac,
+      carEntry: document.getElementById("mCar").checked, winterOpen: document.getElementById("mWinter").checked,
+      siteMapPhoto: existing?.siteMapPhoto || "", photos: existing?.photos || [], memo: document.getElementById("mMemo").value.trim(),
+      rating: existing?.rating ?? 3, isFavorite: existing?.isFavorite ?? false, isExcluded: existing?.isExcluded ?? false
+    };
+    await putItem("camps", payload);
+    if (existing) Object.assign(existing, payload); else state.camps.push(payload);
+    await markChange(); dlg.close(); render();
+  };
+}
+function renderTimeOptions(selected) {
+  return TIME_OPTIONS.map((m) => `<option value="${m}" ${Number(selected) === m ? "selected" : ""}>+${m}分</option>`).join("");
+}
+function renderPlan(root) {
+  const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
+  if (!plan) { root.innerHTML = `<div class="card"><p class="muted">計画がありません。</p></div>`; return; }
+  const sch = computeSchedule(plan);
+  const selectedGears = Array.isArray(plan.selectedGears) ? plan.selectedGears : [];
+  const planShopping = state.lists.filter((l) => l.planId === plan.id && l.kind === "shopping");
+  const gmapUrl = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
+  root.innerHTML = `
+    <div class="card">
+      <h2 style="margin-bottom:4px;">${esc(plan.campName || plan.title)}</h2>
+      <div class="muted" style="margin-bottom:10px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
+      <div class="form-stack">
+        <div class="grid-2">
+          <label>利用日<input id="pDate" type="date" value="${esc(plan.date)}"></label>
+          <label>泊数<input id="pNights" type="number" min="1" value="${plan.nights || 1}"></label>
+        </div>
+        <div class="grid-2">
+          <label>朝食<select id="pBreak"><option value="home" ${plan.breakfast === "home" ? "selected" : ""}>自宅（+0分）</option><option value="bakery" ${plan.breakfast === "bakery" ? "selected" : ""}>パン屋に寄る</option><option value="shop" ${plan.breakfast === "shop" ? "selected" : ""}>途中購入</option></select></label>
+          <label>朝食の滞在時間<select id="pBreakMin" ${plan.breakfast === "home" ? "disabled" : ""}>${renderTimeOptions(plan.breakfast === "home" ? 0 : (plan.bakeryMin ?? 20))}</select></label>
+        </div>
+        <div class="grid-2">
+          <label>昼食/買い出し<select id="pLunch"><option value="shop" ${plan.lunch === "shop" ? "selected" : ""}>スーパーに寄る</option><option value="eat" ${plan.lunch === "eat" ? "selected" : ""}>昼食を食べる</option><option value="none" ${plan.lunch === "none" ? "selected" : ""}>寄らない（+0分）</option></select></label>
+          <label>昼食/買出し時間<select id="pLunchMin" ${plan.lunch === "none" ? "disabled" : ""}>${renderTimeOptions(plan.lunch === "none" ? 0 : (plan.lunchMin ?? 15))}</select></label>
+        </div>
+        <div class="grid-2">
+          <label>昼食・買出し店名<input id="pLunchLabel" value="${esc(plan.lunchLabel || "")}" placeholder="例：ハーツ / ○○食堂"></label>
+          <label>昼食・店リンクURL<input id="pLunchUrl" type="url" value="${esc(plan.lunchUrl || "")}" placeholder="https://..."></label>
+        </div>
+        <div class="grid-2">
+          <label>寄り道・観光<input id="pExtraLabel" value="${esc(plan.extraLabel || "")}" placeholder="例：ジョイフルパーク"></label>
+          <label>所要時間<select id="pExtraMin">${renderTimeOptions(plan.extraMin ?? 0)}</select></label>
+        </div>
+        <label>寄り道リンクURL<input id="pExtraUrl" type="url" value="${esc(plan.extraUrl || "")}" placeholder="https://..."></label>
+        <label>我が家メモ（今回の計画専用）<textarea id="pFamilyMemo" placeholder="今回のチェックアウト目安や寄りたい場所など">${esc(plan.familyMemo || "")}</textarea></label>
+      </div>
+      <div class="highlight-box">
+        <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time" id="schDepart">${sch.depart}</span></div>
+        <div class="${sch.isLate ? "limit-warn" : "muted"}" id="schLimit">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
+      </div>
+      <div class="grid-2" style="margin:8px 0;align-items:end;">
+        <label>出発時刻を直接指定（任意）<input type="time" id="ovDepart" value="${plan.manualOverrides?.depart || ""}"></label>
+        <button type="button" class="btn btn-outline btn-sm" id="resetOvBtn">自動計算に戻す</button>
+      </div>
+      <div class="row" style="margin:10px 0;flex-wrap:wrap;gap:6px;">
+        <button type="button" class="btn btn-sm btn-outline" id="openPlanGearsBtn">🎒 持参ギアを選ぶ（${selectedGears.length}）</button>
+        <button type="button" class="btn btn-sm btn-outline" id="openPlanShopBtn">🛒 買い出しリスト（${planShopping.length}）</button>
+        <a class="btn btn-sm btn-outline" id="planRouteLink" href="${gmapUrl}" target="_blank" rel="noopener">経由地付きルート ↗</a>
+        ${plan.lunchUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.lunchUrl)}" target="_blank" rel="noopener">昼食リンク ↗</a>` : ""}
+        ${plan.extraUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.extraUrl)}" target="_blank" rel="noopener">寄り道リンク ↗</a>` : ""}
+      </div>
+      <div class="row"><button type="button" class="btn" id="savePlanBtn">計画を保存</button></div>
+    </div>
+  `;
+  const syncLive = () => {
+    const breakEl = document.getElementById("pBreak");
+    const breakMinEl = document.getElementById("pBreakMin");
+    const lunchEl = document.getElementById("pLunch");
+    const lunchMinEl = document.getElementById("pLunchMin");
+    plan.breakfast = breakEl.value;
+    if (plan.breakfast === "home") {
+      breakMinEl.value = "0";
+      breakMinEl.disabled = true;
+      plan.bakeryMin = 0;
+    } else {
+      breakMinEl.disabled = false;
+      plan.bakeryMin = Number(breakMinEl.value || 0);
+    }
+    plan.lunch = lunchEl.value;
+    if (plan.lunch === "none") {
+      lunchMinEl.value = "0";
+      lunchMinEl.disabled = true;
+      plan.lunchMin = 0;
+    } else {
+      lunchMinEl.disabled = false;
+      plan.lunchMin = Number(lunchMinEl.value || 0);
+    }
+    plan.lunchLabel = document.getElementById("pLunchLabel").value.trim();
+    plan.lunchUrl = document.getElementById("pLunchUrl").value.trim();
+    plan.extraLabel = document.getElementById("pExtraLabel").value.trim();
+    plan.extraUrl = document.getElementById("pExtraUrl").value.trim();
+    plan.extraMin = Number(document.getElementById("pExtraMin").value || 0);
+    plan.manualOverrides = { depart: document.getElementById("ovDepart").value || "" };
+    const next = computeSchedule(plan);
+    document.getElementById("schDepart").textContent = next.depart;
+    document.getElementById("schLimit").textContent = `最終出発リミット（直行）：${next.limitDepart} ${next.isLate ? "⚠ 間に合わない可能性あり" : ""}`;
+    const routeLink = document.getElementById("planRouteLink");
+    if (routeLink) {
+      routeLink.href = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
+    }
+  };
+  ["pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "ovDepart"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", syncLive);
+    document.getElementById(id).addEventListener("input", syncLive);
+  });
+  document.getElementById("openPlanGearsBtn").onclick = () => openPlanGearSelectModal(plan);
+  document.getElementById("openPlanShopBtn").onclick = () => openPlanShoppingModal(plan);
+  document.getElementById("savePlanBtn").onclick = async () => {
+    Object.assign(plan, {
+      date: document.getElementById("pDate").value,
+      nights: Number(document.getElementById("pNights").value || 1),
+      breakfast: document.getElementById("pBreak").value,
+      bakeryMin: document.getElementById("pBreak").value === "home" ? 0 : Number(document.getElementById("pBreakMin").value || 0),
+      lunch: document.getElementById("pLunch").value,
+      lunchMin: document.getElementById("pLunch").value === "none" ? 0 : Number(document.getElementById("pLunchMin").value || 0),
+      lunchLabel: document.getElementById("pLunchLabel").value.trim(),
+      lunchUrl: document.getElementById("pLunchUrl").value.trim(),
+      extraLabel: document.getElementById("pExtraLabel").value.trim(),
+      extraUrl: document.getElementById("pExtraUrl").value.trim(),
+      extraMin: Number(document.getElementById("pExtraMin").value || 0),
+      familyMemo: document.getElementById("pFamilyMemo").value.trim(),
+      manualOverrides: { depart: document.getElementById("ovDepart").value || "" }
+    });
+    await putItem("plans", plan); await markChange(); renderPlan(root);
+  };
+  document.getElementById("resetOvBtn").onclick = async () => {
+    plan.manualOverrides = {};
+    await putItem("plans", plan); await markChange(); renderPlan(root);
+  };
+}
+function renderLists(root) {
+  const sorted = [...state.templates].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  root.innerHTML = `
+    <div class="card">
+      <h2 style="margin:0 0 6px;">自分のギア一覧（${sorted.length}点）</h2>
+      <p class="muted" style="margin:0 0 10px;">ここに持っているギアを登録しておくと、「計画」や「ホーム」から今回持っていくものだけを選んでチェックできます。</p>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="newGearName" placeholder="ギア名を追加（例：マルチグリドル）" style="flex:1;">
+        <button type="button" class="btn btn-sm" id="addGearBtn">追加</button>
+      </div>
+      ${sorted.map((g) => `
+        <div class="list-item">
+          <div class="row" style="margin:0;flex:1;min-width:0;gap:8px;align-items:center;">
+            ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${g.id}" alt="${esc(g.name)}">` : ""}
+            <span style="word-break:break-word;">${esc(normalizeGearName(g.name))}</span>
+          </div>
+          <div class="row" style="flex-shrink:0;gap:4px;">
+            <label class="btn btn-sm btn-outline" style="margin:0;">📷<input type="file" accept="image/*" hidden data-gear-photo-input="${g.id}"></label>
+            <button type="button" class="btn btn-sm btn-outline" data-edit-gear="${g.id}">編集</button>
+            <button type="button" class="btn btn-sm btn-danger" data-del-gear="${g.id}">削除</button>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  document.getElementById("addGearBtn").onclick = async () => {
+    const name = normalizeGearName(document.getElementById("newGearName").value); if (!name) return;
+    const g = { id: uid("gear"), name, qty: "", memo: "", photoUrl: "", checked: false };
+    await putItem("templates", g); state.templates.push(g); await markChange(); renderLists(root);
+  };
+  root.querySelectorAll("[data-view-gear-photo]").forEach((img) => img.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const g = state.templates.find((x) => x.id === img.dataset.viewGearPhoto);
+    if (!g?.photoUrl) return;
+    openLightbox(g.photoUrl, {
+      onDelete: async () => { g.photoUrl = ""; await putItem("templates", g); await markChange(); renderLists(root); }
+    });
+  });
+  root.querySelectorAll("[data-gear-photo-input]").forEach((inp) => inp.onchange = async (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const g = state.templates.find((x) => x.id === inp.dataset.gearPhotoInput); if (!g) return;
+    g.photoUrl = await compressImage(file, 960, 0.72);
+    await putItem("templates", g); await markChange(); renderLists(root);
+  });
+  root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
+    const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
+    const nextName = prompt("ギア名を編集", g.name); if (nextName === null || !nextName.trim()) return;
+    g.name = normalizeGearName(nextName); g.qty = ""; await putItem("templates", g); await markChange(); renderLists(root);
+  });
+  root.querySelectorAll("[data-del-gear]").forEach((b) => b.onclick = async () => {
+    await delItem("templates", b.dataset.delGear); state.templates = state.templates.filter((x) => x.id !== b.dataset.delGear); await markChange(); renderLists(root);
+  });
+}
+function renderLogs(root) {
+  root.innerHTML = `
+    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div><p class="muted" style="margin:6px 0 0;">サムネをタップで詳細、詳細内の写真タップで全画面拡大（左右スワイプで次・前の写真）。</p></div>
+    <div class="log-grid">
+      ${state.logs.map((l) => `
+        <div class="log-tile" data-open-log="${l.id}">
+          ${l.photos && l.photos[0] ? `<img src="${l.photos[0]}" alt="${esc(l.campName || "")}">` : `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 120'%3E%3Crect width='200' height='120' fill='%23dcebe2'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='32'%3E%E2%9B%BA%3C/text%3E%3C/svg%3E" alt="写真なし">`}
+          <div class="log-tile-body"><div class="log-tile-title">${esc(l.campName || "キャンプ記録")}</div><div class="log-tile-date">${esc(l.date || "")}</div></div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  document.getElementById("addLogBtn").onclick = () => openLogEditModal();
+  root.querySelectorAll("[data-open-log]").forEach((el) => { el.onclick = () => openLogDetailModal(el.dataset.openLog); });
+}
+function openLogDetailModal(logId) {
+  const l = state.logs.find((x) => x.id === logId); if (!l) return;
+  const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
+  box.innerHTML = `
+    <h3>${esc(l.campName || "キャンプ記録")}</h3><p class="muted">${esc(l.date || "")}</p><p style="white-space:pre-wrap;">${esc(l.memo || "メモなし")}</p>
+    <div class="photo-grid">${(l.photos || []).map((src, i) => `<img src="${src}" class="zoomable-photo" data-photo-idx="${i}" alt="記録写真">`).join("")}</div>
+    <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-danger" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
+  `;
+  dlg.showModal();
+  box.querySelectorAll(".zoomable-photo").forEach((img) => {
+    img.onclick = (e) => {
+      e.stopPropagation();
+      openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) });
+    };
+  });
+  document.getElementById("closeLogBtn").onclick = () => dlg.close();
+  document.getElementById("editLogBtn").onclick = () => { dlg.close(); openLogEditModal(l); };
+  document.getElementById("delLogBtn").onclick = async () => {
+    if (!confirm("この記録を削除しますか？")) return;
+    await delItem("logs", l.id); state.logs = state.logs.filter((x) => x.id !== l.id); await markChange(); dlg.close(); render();
+  };
+}
+function openLogEditModal(existing = null) {
+  const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
+  box.innerHTML = `
+    <h3>${existing ? "記録を編集" : "記録を追加"}</h3>
+    <div class="form-stack">
+      <div class="grid-2"><label>日付<input id="lDate" type="date" value="${esc(existing?.date || new Date().toISOString().slice(0,10))}"></label><label>キャンプ場名<input id="lCamp" value="${esc(existing?.campName || "")}"></label></div>
+      <label>感想・メモ<textarea id="lMemo">${esc(existing?.memo || "")}</textarea></label>
+      <label>写真を追加（自動縮小）<input id="lPhotos" type="file" accept="image/*" multiple></label>
+    </div>
+    <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="saveLogBtn">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="cancelLogBtn">閉じる</button></div>
+  `;
+  dlg.showModal();
+  document.getElementById("cancelLogBtn").onclick = () => dlg.close();
+  document.getElementById("saveLogBtn").onclick = async () => {
+    const files = Array.from(document.getElementById("lPhotos").files || []);
+    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f));
+    if (existing) {
+      existing.date = document.getElementById("lDate").value; existing.campName = document.getElementById("lCamp").value.trim();
+      existing.memo = document.getElementById("lMemo").value.trim(); existing.photos = [...(existing.photos || []), ...newPhotos];
+      await putItem("logs", existing);
+    } else {
+      const log = { id: uid("log"), date: document.getElementById("lDate").value, campName: document.getElementById("lCamp").value.trim(), memo: document.getElementById("lMemo").value.trim(), photos: newPhotos };
+      await putItem("logs", log); state.logs.unshift(log);
+    }
+    await markChange(); dlg.close(); render();
+  };
+}
+function renderSettings(root) {
+  const est = state.meta.storageEstimate;
+  const usedMB = est ? ((est.usage || 0) / 1048576).toFixed(1) : "不明";
+  root.innerHTML = `
+    <div class="card">
+      <h2>アプリ表示・出発設定</h2>
+      <p class="muted">ご自宅の住所は端末内のみに保存されます。Googleマップ経路の出発地に使われます。</p>
+      <div class="form-stack">
+        <label>アプリタイトル<input id="sTitle" value="${esc(state.meta.appTitle || "我が家のキャンプナビ")}"></label>
+        <label>ロゴ画像<input id="sLogo" type="file" accept="image/*"></label>
+        <label>自宅（Googleマップ経路の出発地）<input id="sHome" value="${esc(state.meta.homeAddress)}" placeholder="例：広島県福山市〇〇"></label>
+        <div class="grid-2"><label>準備時間（分）<input id="sPrep" type="number" value="${state.meta.prepMin}"></label><label>休憩バッファ（分）<input id="sRest" type="number" value="${state.meta.restMin ?? 15}"></label></div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="btn" id="saveSetBtn">設定を保存</button>
+        ${state.meta.logoDataUrl ? `<button type="button" class="btn btn-outline btn-sm" id="clearLogoBtn">ロゴを削除</button>` : ""}
+      </div>
+    </div>
+    <div class="card">
+      <h2>ストレージ＆JSONバックアップ</h2>
+      <p class="muted">普段は自動保存されるため毎回押す必要はありません。キャンプ前や機種変更・定期バックアップ時に保存してください。</p>
+      <p class="muted">使用量目安: ${usedMB} MB / 最終保存: ${state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString("ja-JP") : "未実施"}</p>
+      <div class="row"><button type="button" class="btn" id="expBtn">JSONエクスポート（写真含む）</button><label class="btn btn-outline" style="margin:0;">JSONインポート<input type="file" id="impInput" accept="application/json" hidden></label></div>
+    </div>
+  `;
+  document.getElementById("saveSetBtn").onclick = async () => {
+    state.meta.appTitle = document.getElementById("sTitle").value.trim() || "我が家のキャンプナビ";
+    const logoFile = document.getElementById("sLogo").files?.[0];
+    if (logoFile) state.meta.logoDataUrl = await compressImage(logoFile, 256, 0.8);
+    state.meta.homeAddress = document.getElementById("sHome").value.trim();
+    state.meta.prepMin = Number(document.getElementById("sPrep").value || 60);
+    state.meta.restMin = Number(document.getElementById("sRest").value || 15);
+    await putItem("meta", { id: "settings", ...state.meta });
+    render();
+  };
+  document.getElementById("clearLogoBtn")?.addEventListener("click", async () => {
+    state.meta.logoDataUrl = "";
+    await putItem("meta", { id: "settings", ...state.meta });
+    render();
+  });
+  document.getElementById("expBtn").onclick = exportJSON;
+  document.getElementById("impInput").onchange = async (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const raw = JSON.parse(await file.text());
+    const mode = confirm("OK：既存データを上書き復元\nキャンセル：既存データとマージ") ? "replace" : "merge";
+    if (mode === "replace") {
+      for (const s of ["camps", "plans", "templates", "lists", "logs"]) {
+        const tx = state.db.transaction(s, "readwrite"); tx.objectStore(s).clear();
+      }
+    }
+    for (const key of ["camps", "plans", "templates", "lists", "logs"]) { for (const item of raw[key] || []) await putItem(key, item); }
+    if (raw.meta) { state.meta = { ...state.meta, ...raw.meta, id: "settings" }; await putItem("meta", state.meta); }
+    location.reload();
+  };
+}
+async function exportJSON() {
+  const payload = {
+    schemaVersion: "p1-5", exportedAt: new Date().toISOString(), meta: { ...state.meta, id: "settings" },
+    camps: state.camps, plans: state.plans, templates: state.templates, lists: state.lists, logs: state.logs
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `camp-nav-v3-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href);
+  state.meta.lastBackupAt = new Date().toISOString(); state.meta.changesSinceBackup = 0;
+  await putItem("meta", { id: "settings", ...state.meta }); render();
+}
+
+init();
