@@ -11,29 +11,49 @@
 }
 
 * { box-sizing: border-box; }
-body {
+html, body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  padding: 0;
   background: var(--cream);
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
   color: var(--ink);
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
 }
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 1000;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
-  background: var(--green);
-  color: var(--ivory);
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border: none !important;
+  display: block !important;
   box-shadow: 0 2px 6px rgba(0,0,0,0.18);
 }
-.app-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
-.app-sub { margin: 2px 0 0; font-size: 0.75rem; opacity: 0.85; }
+.app-title {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+.app-header__logo-banner {
+  display: block !important;
+  width: 100% !important;
+  height: calc(env(safe-area-inset-top, 44px) + 60px) !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center bottom !important;
+}
+#quickBackupBtn,
+#statusLine {
+  display: none !important;
+}
 
 .cover-box {
   position: relative;
@@ -170,7 +190,7 @@ input[type="date"], input[type="time"] {
 .weather-title { font-size: 0.82rem; font-weight: 700; color: #1d4e6b; margin-bottom: 4px; }
 .weather-body { font-size: 0.9rem; color: #1a2e3b; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
-/* なっぷ風：横スクロール写真（最大5枚）＆アイコン設備 */
+/* 横スクロール写真（最大6枚）＆アイコン設備 */
 .photo-carousel {
   display: flex;
   gap: 8px;
@@ -333,7 +353,6 @@ input[type="date"], input[type="time"] {
 .modal::backdrop { background: rgba(0,0,0,0.55); }
 .modal-body { padding: 16px; }
 
-/* 拡大写真ライトボックス（dialogのtop layerより前に出すためdialog要素で実装） */
 .lightbox-dialog {
   border: none;
   padding: 0;
@@ -363,340 +382,22 @@ input[type="date"], input[type="time"] {
   gap: 10px;
   justify-content: center;
 }
-/* ヘッダー帯の縮小・ロゴ＆タイトル表示 */
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  min-height: 44px;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.app-header__brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.app-header__logo {
-  width: 24px;
-  height: 24px;
-  object-fit: cover;
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-.app-header__title {
-  font-size: 0.95rem;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 設備バッジ・持ち物写真サムネイル */
 .facility-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-
 .facility-badge {
   font-size: 0.75rem;
   padding: 2px 6px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.06);
 }
-
 .gear-thumb {
   width: 44px;
   height: 44px;
   object-fit: cover;
   border-radius: 6px;
   cursor: pointer;
-}
-/* ヘッダーをロゴ画像専用にし、JSON保存ボタンとステータス文字を非表示 */
-.topbar {
-  background: #234232 !important;
-  padding: 2px 8px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  height: 58px !important;
-  box-sizing: border-box !important;
-}
-
-.app-title {
-  width: 100% !important;
-  height: 100% !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  margin: 0 !important;
-}
-
-.app-header__logo-banner {
-  width: 100% !important;
-  height: 100% !important;
-  max-height: 54px !important;
-  object-fit: contain !important;
-  display: block !important;
-}
-
-#quickBackupBtn,
-#statusLine {
-  display: none !important;
-}
-/* ヘッダーロゴを歪ませず左右いっぱいに広げる */
-.topbar {
-  padding: 0 !important;
-  height: 60px !important;
-  overflow: hidden !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  background: #234232 !important;
-}
-
-.app-title {
-  width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.app-header__logo-banner {
-  width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  object-fit: cover !important;
-  object-position: center !important;
-  display: block !important;
-}
-
-#quickBackupBtn,
-#statusLine {
-  display: none !important;
-}
-/* 星空ゾーン（時計・電波の裏）＋ その下にロゴを切れず収める */
-.topbar {
-  background: #142238 url("./assets/56D5B5CE-53DF-4E82-81DB-A3E323E8C172.jpeg") center top / cover no-repeat !important;
-  padding-top: env(safe-area-inset-top, 44px) !important;
-  padding-bottom: 6px !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  height: auto !important;
-  min-height: 108px !important;
-  overflow: visible !important;
-  display: flex !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
-}
-
-.app-title {
-  width: 100% !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  display: flex !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
-}
-
-.app-header__logo-banner {
-  width: 100% !important;
-  height: 58px !important;
-  max-height: 58px !important;
-  object-fit: cover !important;
-  object-position: center 86% !important;
-  display: block !important;
-}
-/* 緑の帯を消して、星空ロゴを一番上から表示 */
-html,
-body {
-  background: #142238 !important;
-}
-
-.topbar {
-  background: #142238 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  display: block !important;
-}
-
-.app-title {
-  display: block !important;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  height: auto !important;
-  max-height: 120px !important;
-  object-fit: cover !important;
-  object-position: center 75% !important;
-}
-/* ステータスバー（時計の裏）を星空にして、そのすぐ下にロゴを配置 */
-html,
-body {
-  margin: 0 !important;
-  padding: 0 !important;
-  background: #f5f2ea !important; /* 本来の背景色 */
-}
-
-.topbar {
-  background: #142238 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
-  overflow: hidden !important;
-  display: block !important;
-}
-
-.app-title {
-  display: block !important;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  /* ステータスバー分(約44〜50px)の星空 ＋ ロゴの高さ */
-  height: calc(env(safe-area-inset-top, 44px) + 64px) !important;
-  max-height: none !important;
-  object-fit: cover !important;
-  object-position: center bottom !important;
-}
-/* ステータスバー裏を星空画像にして、ロゴが切れない高さに調整 */
-.topbar {
-  background: #142238 url("./56D5B5CE-53DF-4E82-81DB-A3E323E8C172.jpeg") center top / cover no-repeat !important;
-  padding-top: env(safe-area-inset-top, 44px) !important;
-  padding-bottom: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  display: block !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  height: 76px !important; /* ロゴと炎が余裕で入る高さ */
-  max-height: none !important;
-  object-fit: cover !important;
-  object-position: center bottom !important;
-}
-/* 2重表示をやめて、1枚の星空ロゴ画像を切れ目なく表示 */
-.topbar {
-  background: none !important;
-  background-image: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
-  display: block !important;
-}
-
-.app-title {
-  display: block !important;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 0 !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  height: auto !important;
-  max-height: none !important;
-  object-fit: cover !important;
-}
-/* ステータスバー裏の白を消して、1枚の星空ロゴだけでてっぺんから表示 */
-html,
-body {
-  background: #142238 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-.topbar {
-  background: transparent !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
-  display: block !important;
-}
-
-.app-title {
-  display: block !important;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 0 !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  height: auto !important;
-  max-height: none !important;
-  object-fit: cover !important;
-}
-/* 下側（ロゴ）を基準に切り抜いて、時計のすぐ下にロゴを配置 */
-html,
-body {
-  background: #f5f2ea !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-.topbar {
-  background: transparent !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
-  display: block !important;
-}
-
-.app-title {
-  display: block !important;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 0 !important;
-}
-
-.app-header__logo-banner {
-  display: block !important;
-  width: 100% !important;
-  height: calc(env(safe-area-inset-top, 44px) + 60px) !important;
-  max-height: none !important;
-  object-fit: cover !important;
-  object-position: center bottom !important;
 }
