@@ -523,7 +523,7 @@ function renderHome(root) {
         ${plan ? `<span class="badge badge-green">${esc(formatStayRange(plan.date, plan.nights || 1))}</span>` : ""}
       </div>
       ${plan ? `
-        <p style="margin:4px 0 8px;font-size:1.15rem;color:#1f3f2f;"><strong>${esc(campName)}</strong></p>
+        <p style="margin:6px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
         <div class="weather-box">
           <div class="row" style="justify-content:space-between;margin-bottom:4px;">
             <div class="weather-title" style="margin:0;">🌤 現地の天気予報（5日間目安）</div>
