@@ -75,7 +75,7 @@ const state = {
     persistGranted: null,
     storageEstimate: null
   },
-  filters: { q: "", sort: "drive", onlyFav: false, wish: false, showExcluded: false, power: false, onsenOnly: false, shower: false, winter: false },
+  filters: { q: "", onlyFav: false, wish: false, showExcluded: false, power: false, onsenOnly: false, shower: false, winter: false },
   selectedPlanId: null
 };
 
@@ -738,19 +738,14 @@ function renderCamps(root) {
     if (f.q && !`${c.name} ${c.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
   });
-  if (f.sort === "drive") items.sort((a, b) => a.driveMinutes - b.driveMinutes);
-  if (f.sort === "rating") items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  if (f.sort === "fee") items.sort((a, b) => (a.feeEstimate || 0) - (b.feeEstimate || 0));
+  // 並び替えは常に「車目安が近い順（短い順）」に固定
+  items.sort((a, b) => a.driveMinutes - b.driveMinutes);
+
   root.innerHTML = `
     <div class="card">
       <div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ場を探す（${items.length}件）</h2><button type="button" class="btn btn-sm" id="addCampBtn">+ 追加</button></div>
-      <div class="grid-2" style="margin-top:8px;">
-        <input id="campQ" placeholder="名称・エリア検索" value="${esc(f.q)}">
-        <select id="campSort">
-          <option value="drive" ${f.sort === "drive" ? "selected" : ""}>車目安が短い順</option>
-          <option value="rating" ${f.sort === "rating" ? "selected" : ""}>星評価が高い順</option>
-          <option value="fee" ${f.sort === "fee" ? "selected" : ""}>概算料金が安い順</option>
-        </select>
+      <div style="margin-top:8px;">
+        <input id="campQ" placeholder="名称・エリア検索" value="${esc(f.q)}" style="width:100%;">
       </div>
       <div class="row" style="margin-top:8px;flex-wrap:wrap;">
         <label class="row" style="margin:0;"><input type="checkbox" id="fFav" ${f.onlyFav ? "checked" : ""}>★お気に入り</label>
@@ -799,7 +794,6 @@ function renderCamps(root) {
     });
   }
   document.getElementById("campQ").oninput = (e) => { f.q = e.target.value; renderCamps(root); };
-  document.getElementById("campSort").onchange = (e) => { f.sort = e.target.value; renderCamps(root); };
   [["fFav","onlyFav"],["fWish","wish"],["fPower","power"],["fOnsen","onsenOnly"],["fShower","shower"],["fWinter","winter"],["fExcl","showExcluded"]].forEach(([id, key]) => {
     document.getElementById(id).onchange = (e) => { f[key] = e.target.checked; renderCamps(root); };
   });
@@ -1077,12 +1071,31 @@ function renderPlan(root) {
     });
     return next;
   };
+  let autoSaveTimer = null;
+  const scheduleAutoSave = () => {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(async () => {
+      await putItem("plans", plan);
+    }, 200);
+  };
+  const bindMealAutoSave = () => {
+    root.querySelectorAll(".meal-input").forEach((el) => {
+      el.addEventListener("input", () => {
+        plan.meals = collectMeals();
+        scheduleAutoSave();
+      });
+    });
+  };
   document.getElementById("pNights").addEventListener("change", (e) => {
     plan.meals = collectMeals();
-    const nights = Math.max(1, Number(e.target.value || 1));
-    document.getElementById("planMealsContainer").innerHTML = renderMealInputsHtml(nights, plan.meals);
+    plan.nights = Math.max(1, Number(e.target.value || 1));
+    document.getElementById("planMealsContainer").innerHTML = renderMealInputsHtml(plan.nights, plan.meals);
+    bindMealAutoSave();
+    scheduleAutoSave();
   });
   const syncLive = () => {
+    plan.date = document.getElementById("pDate").value;
+    plan.nights = Math.max(1, Number(document.getElementById("pNights").value || 1));
     const breakEl = document.getElementById("pBreak");
     const breakMinEl = document.getElementById("pBreakMin");
     const lunchEl = document.getElementById("pLunch");
@@ -1110,6 +1123,8 @@ function renderPlan(root) {
     plan.extraLabel = document.getElementById("pExtraLabel").value.trim();
     plan.extraUrl = document.getElementById("pExtraUrl").value.trim();
     plan.extraMin = Number(document.getElementById("pExtraMin").value || 0);
+    plan.meals = collectMeals();
+    plan.familyMemo = document.getElementById("pFamilyMemo").value.trim();
     plan.manualOverrides = { depart: document.getElementById("ovDepart").value || "" };
     const next = computeSchedule(plan);
     document.getElementById("schDepart").textContent = next.depart;
@@ -1118,10 +1133,16 @@ function renderPlan(root) {
     if (routeLink) {
       routeLink.href = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
     }
+    scheduleAutoSave();
   };
-  ["pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "ovDepart"].forEach((id) => {
+  ["pDate", "pNights", "pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "pFamilyMemo", "ovDepart"].forEach((id) => {
     document.getElementById(id).addEventListener("change", syncLive);
     document.getElementById(id).addEventListener("input", syncLive);
+  });
+  bindMealAutoSave();
+  document.getElementById("planRouteLink")?.addEventListener("click", async () => {
+    syncLive();
+    await putItem("plans", plan);
   });
   document.getElementById("openPlanGearsBtn").onclick = () => openPlanGearSelectModal(plan);
   document.getElementById("openPlanShopBtn").onclick = () => openPlanShoppingModal(plan);
