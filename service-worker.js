@@ -1,4 +1,4 @@
-const CACHE_NAME = "camp-nav-bypass-20261222-v4";
+const CACHE_NAME = "camp-nav-bypass-20261223-v5";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
