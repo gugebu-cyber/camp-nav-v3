@@ -95,6 +95,24 @@ function getCampFacilityIds(c) {
   if (c.playground) set.add("playground");
   return Array.from(set);
 }
+function extractWaypointFromInput(label = "", url = "") {
+  const cleanLabel = String(label || "").trim();
+  if (cleanLabel) return cleanLabel;
+  const rawUrl = String(url || "").trim();
+  if (!rawUrl) return "";
+  try {
+    const u = new URL(rawUrl);
+    const q = u.searchParams.get("q") || u.searchParams.get("query") || u.searchParams.get("destination");
+    if (q) return decodeURIComponent(q);
+    const placeMatch = u.pathname.match(/\/maps\/place\/([^/]+)/);
+    if (placeMatch && placeMatch[1]) {
+      return decodeURIComponent(placeMatch[1].replace(/\+/g, " "));
+    }
+    const coordMatch = rawUrl.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+    if (coordMatch) return `${coordMatch[1]},${coordMatch[2]}`;
+  } catch (_) {}
+  return rawUrl;
+}
 function buildGoogleMapsRouteUrl(destination, waypoints = []) {
   const origin = encodeURIComponent(state.meta.homeAddress || "広島県福山市");
   const dest = encodeURIComponent(destination || "");
@@ -391,8 +409,12 @@ async function loadWeather(lat, lng, targetId) {
 }
 function getPlanWaypoints(plan) {
   const wp = [];
-  if (plan?.lunch && plan.lunch !== "none" && plan.lunchLabel) wp.push(plan.lunchLabel);
-  if (plan?.extraLabel) wp.push(plan.extraLabel);
+  if (plan?.lunch && plan.lunch !== "none") {
+    const w1 = extractWaypointFromInput(plan.lunchLabel, plan.lunchUrl);
+    if (w1) wp.push(w1);
+  }
+  const w2 = extractWaypointFromInput(plan?.extraLabel, plan?.extraUrl);
+  if (w2) wp.push(w2);
   return wp;
 }
 function renderHome(root) {
@@ -903,7 +925,7 @@ function renderPlan(root) {
       <div class="row" style="margin:10px 0;flex-wrap:wrap;gap:6px;">
         <button type="button" class="btn btn-sm btn-outline" id="openPlanGearsBtn">🎒 持参ギアを選ぶ（${selectedGears.length}）</button>
         <button type="button" class="btn btn-sm btn-outline" id="openPlanShopBtn">🛒 買い出しリスト（${planShopping.length}）</button>
-        <a class="btn btn-sm btn-outline" href="${gmapUrl}" target="_blank" rel="noopener">経由地付きルート ↗</a>
+        <a class="btn btn-sm btn-outline" id="planRouteLink" href="${gmapUrl}" target="_blank" rel="noopener">経由地付きルート ↗</a>
         ${plan.lunchUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.lunchUrl)}" target="_blank" rel="noopener">昼食リンク ↗</a>` : ""}
         ${plan.extraUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.extraUrl)}" target="_blank" rel="noopener">寄り道リンク ↗</a>` : ""}
       </div>
@@ -933,13 +955,21 @@ function renderPlan(root) {
       lunchMinEl.disabled = false;
       plan.lunchMin = Number(lunchMinEl.value || 0);
     }
+    plan.lunchLabel = document.getElementById("pLunchLabel").value.trim();
+    plan.lunchUrl = document.getElementById("pLunchUrl").value.trim();
+    plan.extraLabel = document.getElementById("pExtraLabel").value.trim();
+    plan.extraUrl = document.getElementById("pExtraUrl").value.trim();
     plan.extraMin = Number(document.getElementById("pExtraMin").value || 0);
     plan.manualOverrides = { depart: document.getElementById("ovDepart").value || "" };
     const next = computeSchedule(plan);
     document.getElementById("schDepart").textContent = next.depart;
     document.getElementById("schLimit").textContent = `最終出発リミット（直行）：${next.limitDepart} ${next.isLate ? "⚠ 間に合わない可能性あり" : ""}`;
+    const routeLink = document.getElementById("planRouteLink");
+    if (routeLink) {
+      routeLink.href = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
+    }
   };
-  ["pBreak", "pBreakMin", "pLunch", "pLunchMin", "pExtraMin", "ovDepart"].forEach((id) => {
+  ["pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "ovDepart"].forEach((id) => {
     document.getElementById(id).addEventListener("change", syncLive);
     document.getElementById(id).addEventListener("input", syncLive);
   });
