@@ -2,6 +2,18 @@ const DB_NAME = "camp_nav_v3_p0_db";
 const DB_VERSION = 1;
 const STORES = ["camps", "plans", "templates", "lists", "logs", "meta"];
 
+const firebaseConfig = {
+  apiKey: "AIzaSyC6Sde9Cgsym_C9S87td3dHM80aJ5I1Flc",
+  authDomain: "family-camp-navi.firebaseapp.com",
+  projectId: "family-camp-navi",
+  storageBucket: "family-camp-navi.firebasestorage.app",
+  messagingSenderId: "595558528902",
+  appId: "1:595558528902:web:4d860c7f33d7b373bcde07"
+};
+
+let fsDb = null;
+const unsubs = [];
+
 const FACILITY_OPTIONS = [
   { id: "hot_water", label: "給湯", icon: "🚿" },
   { id: "shower", label: "シャワー", icon: "🚿" },
@@ -24,6 +36,7 @@ const DEFAULT_GEAR_ITEMS = [
   { name: "クーラーボックス・保冷剤", qty: "", memo: "", photoUrl: "" },
   { name: "焚き火台・ゴミ袋・救急/洗面", qty: "", memo: "", photoUrl: "" }
 ];
+
 const PRESET_CAMPS = [
   { id: "camp-keigamaru", name: "経ヶ丸オートキャンプ場", area: "岡山県井原市笹賀町", lat: 34.623, lng: 133.479, driveMinutes: 45, checkIn: "15:00", checkOut: "14:00", feeEstimate: 4500, powerFee: "+¥1,000", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "前日50%・当日100%", officialUrl: "https://www.ibarakankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "洗い場にお湯あり。大型遊具あり。電源追加料金は要確認。" },
   { id: "camp-hiruzen", name: "蒜山高原キャンプ場", area: "岡山県真庭市蒜山上福田", lat: 35.308, lng: 133.668, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", hotWater: true, shower: true, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "shower", "power", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.qkamura.or.jp/hiruzen/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "雪中キャンプ実績あり。周辺施設が充実。" },
@@ -214,7 +227,7 @@ function getAll(storeName) {
     req.onerror = () => reject(req.error);
   });
 }
-function putItem(storeName, item) {
+function putLocal(storeName, item) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).put(item);
@@ -222,13 +235,33 @@ function putItem(storeName, item) {
     tx.onerror = () => reject(tx.error);
   });
 }
-function delItem(storeName, id) {
+function delLocal(storeName, id) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+async function putItem(storeName, item) {
+  await putLocal(storeName, item);
+  if (fsDb && item && item.id) {
+    try {
+      await fsDb.collection(storeName).doc(String(item.id)).set(item, { merge: true });
+    } catch (e) {
+      console.warn("Firestore save error:", storeName, e);
+    }
+  }
+}
+async function delItem(storeName, id) {
+  await delLocal(storeName, id);
+  if (fsDb && id) {
+    try {
+      await fsDb.collection(storeName).doc(String(id)).delete();
+    } catch (e) {
+      console.warn("Firestore delete error:", storeName, e);
+    }
+  }
 }
 async function markChange() {
   state.meta.changesSinceBackup = (state.meta.changesSinceBackup || 0) + 1;
@@ -378,6 +411,17 @@ function setupBottomNav() {
     });
   });
 }
+function normalizeCamp(c) {
+  const facIds = getCampFacilityIds(c);
+  return {
+    ...c,
+    weatherCheckUrl: c.weatherCheckUrl || "",
+    weatherUrl: c.weatherUrl || "",
+    shower: Boolean(c.shower || facIds.includes("shower")),
+    isWish: Boolean(c.isWish),
+    facilities: facIds
+  };
+}
 function normalizePlan(p) {
   return {
     ...p,
@@ -390,20 +434,76 @@ function normalizePlan(p) {
     manualOverrides: p.manualOverrides || {}
   };
 }
+function isTypingInForm() {
+  const ae = document.activeElement;
+  return ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName);
+}
+function initFirebaseSync() {
+  if (!window.firebase) return;
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    fsDb = firebase.firestore();
+  } catch (e) {
+    console.warn("Firebase init error:", e);
+    return;
+  }
+  unsubs.forEach((u) => { try { u(); } catch (_) {} });
+  unsubs.length = 0;
+
+  const listen = (storeName, onDocs) => {
+    const unsub = fsDb.collection(storeName).onSnapshot((snap) => {
+      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      onDocs(docs);
+    }, (err) => {
+      console.warn("Firestore sync error:", storeName, err);
+    });
+    unsubs.push(unsub);
+  };
+
+  listen("camps", async (docs) => {
+    if (!docs.length) return;
+    state.camps = docs.map(normalizeCamp);
+    for (const d of state.camps) await putLocal("camps", d);
+    if (!isTypingInForm()) render();
+  });
+  listen("plans", async (docs) => {
+    if (!docs.length) return;
+    state.plans = docs.map(normalizePlan);
+    if (!state.selectedPlanId || !state.plans.some((p) => p.id === state.selectedPlanId)) {
+      state.selectedPlanId = state.plans[0]?.id || null;
+    }
+    for (const d of state.plans) await putLocal("plans", d);
+    if (!isTypingInForm()) render();
+  });
+  listen("templates", async (docs) => {
+    if (!docs.length) return;
+    state.templates = docs.map((t) => ({ ...t, name: normalizeGearName(t.name), qty: "", photoUrl: t.photoUrl || "" }));
+    for (const d of state.templates) await putLocal("templates", d);
+    if (!isTypingInForm()) render();
+  });
+  listen("lists", async (docs) => {
+    state.lists = docs;
+    for (const d of state.lists) await putLocal("lists", d);
+    if (!isTypingInForm()) render();
+  });
+  listen("logs", async (docs) => {
+    state.logs = docs.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    for (const d of state.logs) await putLocal("logs", d);
+    if (!isTypingInForm()) render();
+  });
+  listen("meta", async (docs) => {
+    const remote = docs.find((r) => r.id === "settings");
+    if (!remote) return;
+    state.meta = { ...state.meta, ...remote };
+    await putLocal("meta", { id: "settings", ...state.meta });
+    if (!isTypingInForm()) render();
+  });
+}
+
 async function init() {
   state.db = await openDB();
   const [camps, plans, templates, lists, logs, metaRows] = await Promise.all(STORES.map(getAll));
-  state.camps = camps.map((c) => {
-    const facIds = getCampFacilityIds(c);
-    return {
-      ...c,
-      weatherCheckUrl: c.weatherCheckUrl || "",
-      weatherUrl: c.weatherUrl || "",
-      shower: Boolean(c.shower || facIds.includes("shower")),
-      isWish: Boolean(c.isWish),
-      facilities: facIds
-    };
-  });
+  state.camps = camps.map(normalizeCamp);
   state.plans = plans.map(normalizePlan);
   state.templates = templates.map((t) => ({ ...t, name: normalizeGearName(t.name), qty: "", photoUrl: t.photoUrl || "" }));
   state.lists = lists;
@@ -412,12 +512,12 @@ async function init() {
   if (savedMeta) state.meta = { ...state.meta, ...savedMeta };
   const isOnlySample = state.camps.length === 0 || state.camps.every((c) => String(c.id).startsWith("camp-sample-"));
   if (isOnlySample) {
-    for (const c of PRESET_CAMPS) await putItem("camps", c);
+    for (const c of PRESET_CAMPS) await putLocal("camps", c);
     state.camps = [...PRESET_CAMPS];
   }
   if (state.templates.length === 0) {
     const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({ id: `gear-${i + 1}`, name: t.name, qty: "", memo: t.memo, photoUrl: "", checked: false }));
-    for (const t of seeded) await putItem("templates", t);
+    for (const t of seeded) await putLocal("templates", t);
     state.templates = seeded;
   }
   if (state.plans.length === 0) {
@@ -431,16 +531,17 @@ async function init() {
       extraLabel: "", extraUrl: "", extraMin: 0, driveToCampMin: c0?.driveMinutes || 45,
       meals: {}, selectedGears: [], manualOverrides: {}
     });
-    await putItem("plans", p);
+    await putLocal("plans", p);
     state.plans = [p];
   }
   state.selectedPlanId = state.plans[0]?.id || null;
   if (navigator.storage?.persist) state.meta.persistGranted = await navigator.storage.persist().catch(() => null);
   if (navigator.storage?.estimate) state.meta.storageEstimate = await navigator.storage.estimate().catch(() => null);
-  await putItem("meta", { id: "settings", ...state.meta });
+  await putLocal("meta", { id: "settings", ...state.meta });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   window.addEventListener("online", updateOnlineStatus);
   window.addEventListener("offline", updateOnlineStatus);
+  initFirebaseSync();
   updateOnlineStatus();
   setupBottomNav();
   document.getElementById("quickBackupBtn")?.addEventListener("click", exportJSON);
@@ -449,7 +550,13 @@ async function init() {
 function updateOnlineStatus() {
   const el = document.getElementById("statusLine");
   if (!el) return;
-  el.textContent = navigator.onLine ? "オンライン・ローカル保存" : "オフライン中・ローカル保存で編集可能";
+  if (!navigator.onLine) {
+    el.textContent = "オフライン中・端末内保存（復帰時に同期）";
+  } else if (fsDb) {
+    el.textContent = "オンライン・クラウド同期中";
+  } else {
+    el.textContent = "オンライン・ローカル保存";
+  }
 }
 function computeSchedule(plan) {
   const toMin = (t) => { const [h, m] = (t || "13:00").split(":").map(Number); return h * 60 + m; };
@@ -738,7 +845,6 @@ function renderCamps(root) {
     if (f.q && !`${c.name} ${c.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
   });
-  // 並び替えは常に「車目安が近い順（短い順）」に固定
   items.sort((a, b) => a.driveMinutes - b.driveMinutes);
 
   root.innerHTML = `
@@ -1076,7 +1182,7 @@ function renderPlan(root) {
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(async () => {
       await putItem("plans", plan);
-    }, 200);
+    }, 300);
   };
   const bindMealAutoSave = () => {
     root.querySelectorAll(".meal-input").forEach((el) => {
@@ -1300,7 +1406,7 @@ function renderSettings(root) {
   root.innerHTML = `
     <div class="card">
       <h2>アプリ表示・出発設定</h2>
-      <p class="muted">ご自宅の住所は端末内のみに保存されます。Googleマップ経路の出発地に使われます。</p>
+      <p class="muted">自宅住所はGoogleマップ経路の出発地に使われます。</p>
       <div class="form-stack">
         <label>アプリタイトル<input id="sTitle" value="${esc(state.meta.appTitle || "我が家のキャンプナビ")}"></label>
         <label>ロゴ画像<input id="sLogo" type="file" accept="image/*"></label>
@@ -1313,12 +1419,27 @@ function renderSettings(root) {
       </div>
     </div>
     <div class="card">
-      <h2>ストレージ＆JSONバックアップ</h2>
-      <p class="muted">普段は自動保存されるため毎回押す必要はありません。キャンプ前や機種変更・定期バックアップ時に保存してください。</p>
+      <h2>クラウド同期＆バックアップ</h2>
+      <p class="muted">現在はFirebase（Firestore）とリアルタイム同期しています。下のボタンは初回移行時や念のための保存に使えます。</p>
       <p class="muted">使用量目安: ${usedMB} MB / 最終保存: ${state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString("ja-JP") : "未実施"}</p>
-      <div class="row"><button type="button" class="btn" id="expBtn">JSONエクスポート（写真含む）</button><label class="btn btn-outline" style="margin:0;">JSONインポート<input type="file" id="impInput" accept="application/json" hidden></label></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;">
+        <button type="button" class="btn" id="syncUploadBtn">☁️ この端末のデータをクラウドへ初回送信</button>
+        <button type="button" class="btn btn-outline" id="expBtn">JSONエクスポート</button>
+        <label class="btn btn-outline" style="margin:0;">JSONインポート<input type="file" id="impInput" accept="application/json" hidden></label>
+      </div>
     </div>
   `;
+  document.getElementById("syncUploadBtn").onclick = async () => {
+    if (!fsDb) { alert("クラウドに接続できていません。ページを再読み込みしてください。"); return; }
+    if (!confirm("この端末に今あるデータをFirebaseクラウドへ一括送信しますか？\n（最初に1回だけ行えば、以降は自動で同期されます）")) return;
+    for (const c of state.camps) await fsDb.collection("camps").doc(String(c.id)).set(c, { merge: true });
+    for (const p of state.plans) await fsDb.collection("plans").doc(String(p.id)).set(p, { merge: true });
+    for (const t of state.templates) await fsDb.collection("templates").doc(String(t.id)).set(t, { merge: true });
+    for (const l of state.lists) await fsDb.collection("lists").doc(String(l.id)).set(l, { merge: true });
+    for (const g of state.logs) await fsDb.collection("logs").doc(String(g.id)).set(g, { merge: true });
+    await fsDb.collection("meta").doc("settings").set({ id: "settings", ...state.meta }, { merge: true });
+    alert("クラウドへの初回送信が完了しました！");
+  };
   document.getElementById("saveSetBtn").onclick = async () => {
     state.meta.appTitle = document.getElementById("sTitle").value.trim() || "我が家のキャンプナビ";
     const logoFile = document.getElementById("sLogo").files?.[0];
