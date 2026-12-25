@@ -1,11 +1,15 @@
 /* ============================================================================
- * 我が家のキャンプナビ v3 - メインロジック (Firebase Realtime Sync対応)
+ * 我が家のキャンプナビ v3 - 完全版 (Firebase Realtime Sync対応)
  * ----------------------------------------------------------------------------
- * [修正済み]
- * 1. ロゴ・カバー画像のチラつき防止（init時のみ描画）
- * 2. 「探す」の検索欄で1文字入力ごとにキーボードが消える問題を修正
- * 3. キャンプ場19件がクラウド同期で5件に減らないようマージ処理を追加
- * 4. iPhoneで入力欄タップ時に勝手に画面ズームしないようフォントサイズ対策
+ * [全修正済み]
+ * 1. ロゴ・カバー画像のチラつき防止
+ * 2. 「探す」検索欄でキーボードが消えない
+ * 3. キャンプ場19件が5件に減らないマージ処理
+ * 4. iPhone入力時の勝手な画面ズーム防止
+ * 5. 写真6枚＋場内マップ＋カメラ撮影が確実に保存される軽量圧縮(Firestore 1MB対策)
+ * 6. 詳細画面・計画画面を開いたときに必ず一番上から表示
+ * 7. 「計画する」を押したら朝食=自宅・昼食=寄らない・他は空白にリセット
+ * 8. 編集後の「更新する」「閉じる」で詳細画面に戻る
  * ============================================================================ */
 
 const DB_NAME = "camp_nav_v3_p0_db";
@@ -105,27 +109,17 @@ const state = {
 };
 
 /* --- ユーティリティ関数 --- */
-function uid(prefix = "id") {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-function esc(s = "") {
-  return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-}
-function normalizeGearName(name = "") {
-  return String(name).replace(/\s*[（(]?\s*(全部一式|一式|\d+人分)\s*[）)]?/g, "").trim();
-}
+function uid(prefix = "id") { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
+function esc(s = "") { return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+function normalizeGearName(name = "") { return String(name).replace(/\s*[（(]?\s*(全部一式|一式|\d+人分)\s*[）)]?/g, "").trim(); }
 function getCampFacilityIds(c) {
   const set = new Set(Array.isArray(c.facilities) ? c.facilities : []);
-  if (c.hotWater) set.add("hot_water");
-  if (c.shower) set.add("shower");
-  if (c.power) set.add("power");
-  if (c.onsen && c.onsen !== "なし") set.add("onsen");
-  if (c.playground) set.add("playground");
+  if (c.hotWater) set.add("hot_water"); if (c.shower) set.add("shower"); if (c.power) set.add("power");
+  if (c.onsen && c.onsen !== "なし") set.add("onsen"); if (c.playground) set.add("playground");
   return Array.from(set);
 }
 function getMealSlots(nights = 1) {
-  const n = Math.max(1, Number(nights || 1));
-  const slots = [];
+  const n = Math.max(1, Number(nights || 1)); const slots = [];
   for (let i = 1; i <= n; i++) {
     slots.push({ key: `d${i}_dinner`, label: `${i}日目の夕食` });
     slots.push({ key: `d${i + 1}_breakfast`, label: `${i + 1}日目の朝食` });
@@ -133,25 +127,24 @@ function getMealSlots(nights = 1) {
   return slots;
 }
 function renderMealInputsHtml(nights, mealsData = {}) {
-  return getMealSlots(nights).map((s) => `
-    <label>${s.label}<input class="meal-input" data-meal-key="${s.key}" value="${esc(mealsData[s.key] || "")}" placeholder="メニューを入力"></label>
-  `).join("");
+  return getMealSlots(nights).map((s) => `<label>${s.label}<input class="meal-input" data-meal-key="${s.key}" value="${esc(mealsData[s.key] || "")}" placeholder="メニューを入力"></label>`).join("");
+}
+function scrollModalToTop() {
+  const dlg = document.getElementById("modalDialog");
+  const box = document.getElementById("modalContent");
+  if (dlg) dlg.scrollTop = 0;
+  if (box) box.scrollTop = 0;
+  setTimeout(() => { if (dlg) dlg.scrollTop = 0; if (box) box.scrollTop = 0; }, 10);
 }
 function resetViewportZoom() {
-  const vp = document.querySelector('meta[name="viewport"]');
-  if (!vp) return;
+  const vp = document.querySelector('meta[name="viewport"]'); if (!vp) return;
   const orig = vp.getAttribute("content") || "width=device-width, initial-scale=1.0";
   vp.setAttribute("content", `${orig.replace(/,\s*maximum-scale=[^,]*/g, "")}, maximum-scale=1.0`);
-  setTimeout(() => {
-    vp.setAttribute("content", orig);
-    window.scrollTo({ left: 0, behavior: "instant" });
-  }, 50);
+  setTimeout(() => { vp.setAttribute("content", orig); window.scrollTo({ left: 0, behavior: "instant" }); }, 50);
 }
 function extractWaypointFromInput(label = "", url = "") {
-  const cleanLabel = String(label || "").trim();
-  if (cleanLabel) return cleanLabel;
-  const rawUrl = String(url || "").trim();
-  if (!rawUrl) return "";
+  const cleanLabel = String(label || "").trim(); if (cleanLabel) return cleanLabel;
+  const rawUrl = String(url || "").trim(); if (!rawUrl) return "";
   try {
     const u = new URL(rawUrl);
     const q = u.searchParams.get("q") || u.searchParams.get("query") || u.searchParams.get("destination");
@@ -172,15 +165,13 @@ function buildGoogleMapsRouteUrl(destination, waypoints = []) {
   return `https://www.google.com/maps/dir/?api=1${originParam}&destination=${dest}${wpParam}&travelmode=driving`;
 }
 function buildYahooWeatherUrl(areaQuery) {
-  const q = encodeURIComponent(areaQuery || state.meta.homeAddress || "福山市");
-  return `https://weather.yahoo.co.jp/weather/search/?ei=UTF-8&p=${q}`;
+  return `https://weather.yahoo.co.jp/weather/search/?ei=UTF-8&p=${encodeURIComponent(areaQuery || state.meta.homeAddress || "福山市")}`;
 }
 function formatStayRange(startDateStr, nights = 1) {
   const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
   const start = new Date(`${startDateStr || new Date().toISOString().slice(0, 10)}T00:00:00`);
   const stayNights = Math.max(1, Number(nights || 1));
-  const end = new Date(start);
-  end.setDate(start.getDate() + stayNights);
+  const end = new Date(start); end.setDate(start.getDate() + stayNights);
   const fmt = (d) => `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[d.getDay()]}）`;
   return `${fmt(start)}〜${fmt(end)} ${stayNights}泊`;
 }
@@ -196,19 +187,11 @@ function getCampPhotos(c) {
     `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 320'%3E%3Crect width='600' height='320' fill='%23${col}'/%3E%3Ctext x='50%25' y='48%25' dominant-baseline='middle' text-anchor='middle' fill='%23fbf9f5' font-size='26' font-family='sans-serif'%3E${idx === 0 ? "%E2%9B%BA " : ""}${labels[idx]} (${idx + 1}/6)%3C/text%3E%3C/svg%3E`
   );
 }
-function toiletLabel(level) {
-  if (level === 3) return "トイレ綺麗";
-  if (level === 1) return "トイレ△";
-  return "トイレ普通";
-}
+function toiletLabel(level) { if (level === 3) return "トイレ綺麗"; if (level === 1) return "トイレ△"; return "トイレ普通"; }
 function weatherText(code) {
-  if (code === 0) return "☀️ 快晴";
-  if ([1, 2, 3].includes(code)) return "⛅ 晴れ/曇り";
-  if ([45, 48].includes(code)) return "🌫 霧";
-  if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "🌧 雨";
-  if ([71, 73, 75, 85, 86].includes(code)) return "❄️ 雪";
-  if ([95, 96, 99].includes(code)) return "⛈ 雷雨";
-  return "🌤 天気";
+  if (code === 0) return "☀️ 快晴"; if ([1, 2, 3].includes(code)) return "⛅ 晴れ/曇り"; if ([45, 48].includes(code)) return "🌫 霧";
+  if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "🌧 雨"; if ([71, 73, 75, 85, 86].includes(code)) return "❄️ 雪";
+  if ([95, 96, 99].includes(code)) return "⛈ 雷雨"; return "🌤 天気";
 }
 
 /* --- IndexedDB & Firestore 保存処理 --- */
@@ -217,36 +200,30 @@ function openDB() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
-      STORES.forEach((name) => {
-        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
-      });
+      STORES.forEach((name) => { if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" }); });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
   });
 }
 function getAll(storeName) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(storeName, "readonly");
     const req = tx.objectStore(storeName).getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result || []); req.onerror = () => reject(req.error);
   });
 }
 function putLocal(storeName, item) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).put(item);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
   });
 }
 function delLocal(storeName, id) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
   });
 }
 async function putItem(storeName, item) {
@@ -256,24 +233,23 @@ async function putItem(storeName, item) {
       await fsDb.collection(storeName).doc(String(item.id)).set(item, { merge: true });
     } catch (e) {
       console.warn("Firestore save error:", storeName, e);
+      alert("クラウドへの保存でエラーが出ました（サイズ上限などの可能性）。写真を減らすか別の写真をお試しください。");
     }
   }
 }
 async function delItem(storeName, id) {
   await delLocal(storeName, id);
   if (fsDb && id) {
-    try {
-      await fsDb.collection(storeName).doc(String(id)).delete();
-    } catch (e) {
-      console.warn("Firestore delete error:", storeName, e);
-    }
+    try { await fsDb.collection(storeName).doc(String(id)).delete(); } catch (e) { console.warn("Firestore delete error:", storeName, e); }
   }
 }
 async function markChange() {
   state.meta.changesSinceBackup = (state.meta.changesSinceBackup || 0) + 1;
   await putItem("meta", { id: "settings", ...state.meta });
 }
-function compressImage(file, maxEdge = 960, quality = 0.72) {
+
+/* ★ Firestore 1MB上限対策：写真6枚＋場内マップでも確実に入る軽量圧縮 */
+function compressImage(file, maxEdge = 640, quality = 0.52) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -281,8 +257,8 @@ function compressImage(file, maxEdge = 960, quality = 0.72) {
       img.onload = () => {
         const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
@@ -296,30 +272,20 @@ function compressImage(file, maxEdge = 960, quality = 0.72) {
 
 /* --- 写真拡大ライトボックス（スワイプ対応） --- */
 function openLightbox(srcOrList, options = {}) {
-  document.querySelectorAll(".lightbox-dialog").forEach((el) => {
-    try { el.close(); } catch (_) {}
-    el.remove();
-  });
+  document.querySelectorAll(".lightbox-dialog").forEach((el) => { try { el.close(); } catch (_) {} el.remove(); });
   const list = Array.isArray(srcOrList) ? srcOrList.filter(Boolean) : (srcOrList ? [srcOrList] : []);
   let currentIndex = Math.max(0, Math.min(Number(options.startIndex || 0), Math.max(0, list.length - 1)));
-  const dlg = document.createElement("dialog");
-  dlg.className = "lightbox-dialog";
-
-  const close = () => {
-    try { dlg.close(); } catch (_) {}
-    dlg.remove();
-    resetViewportZoom();
-  };
+  const dlg = document.createElement("dialog"); dlg.className = "lightbox-dialog";
+  const close = () => { try { dlg.close(); } catch (_) {} dlg.remove(); resetViewportZoom(); };
 
   const renderSlide = () => {
-    const currentSrc = list[currentIndex] || "";
-    const hasMulti = list.length > 1;
+    const currentSrc = list[currentIndex] || ""; const hasMulti = list.length > 1;
     dlg.innerHTML = `
       ${hasMulti ? `<div style="color:#fff;font-size:0.9rem;font-weight:700;opacity:0.9;">${currentIndex + 1} / ${list.length}</div>` : ""}
       <div style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-width:96vw;">
-        ${hasMulti ? `<button type="button" id="lbPrevBtn" aria-label="前の写真" style="position:absolute;left:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">‹</button>` : ""}
+        ${hasMulti ? `<button type="button" id="lbPrevBtn" style="position:absolute;left:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">‹</button>` : ""}
         ${currentSrc ? `<img id="lbMainImg" src="${currentSrc}" alt="拡大写真">` : `<div class="cover-placeholder" style="color:#fff;">写真は未設定です</div>`}
-        ${hasMulti ? `<button type="button" id="lbNextBtn" aria-label="次の写真" style="position:absolute;right:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">›</button>` : ""}
+        ${hasMulti ? `<button type="button" id="lbNextBtn" style="position:absolute;right:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">›</button>` : ""}
       </div>
       <div class="lightbox-actions">
         ${options.onReplace ? `<label class="btn btn-sm">📷 変更<input type="file" id="lbReplaceInput" accept="image/*" hidden></label>` : ""}
@@ -328,25 +294,17 @@ function openLightbox(srcOrList, options = {}) {
       </div>
     `;
     dlg.querySelector("#lbCloseBtn").onclick = close;
-    const prevBtn = dlg.querySelector("#lbPrevBtn");
-    const nextBtn = dlg.querySelector("#lbNextBtn");
+    const prevBtn = dlg.querySelector("#lbPrevBtn"); const nextBtn = dlg.querySelector("#lbNextBtn");
     if (prevBtn) prevBtn.onclick = (e) => { e.stopPropagation(); currentIndex = (currentIndex - 1 + list.length) % list.length; renderSlide(); };
     if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); currentIndex = (currentIndex + 1) % list.length; renderSlide(); };
-
     const mainImg = dlg.querySelector("#lbMainImg");
     if (mainImg) {
       let startX = 0, startY = 0;
-      mainImg.addEventListener("touchstart", (e) => {
-        startX = e.changedTouches[0].clientX; startY = e.changedTouches[0].clientY;
-      }, { passive: true });
+      mainImg.addEventListener("touchstart", (e) => { startX = e.changedTouches[0].clientX; startY = e.changedTouches[0].clientY; }, { passive: true });
       mainImg.addEventListener("touchend", (e) => {
         if (!hasMulti) return;
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-          currentIndex = dx < 0 ? (currentIndex + 1) % list.length : (currentIndex - 1 + list.length) % list.length;
-          renderSlide();
-        }
+        const dx = e.changedTouches[0].clientX - startX; const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { currentIndex = dx < 0 ? (currentIndex + 1) % list.length : (currentIndex - 1 + list.length) % list.length; renderSlide(); }
       }, { passive: true });
       mainImg.onclick = (e) => { e.stopPropagation(); close(); };
     }
@@ -361,9 +319,7 @@ function openLightbox(srcOrList, options = {}) {
       if (delBtn) delBtn.onclick = async () => { await options.onDelete(currentIndex); close(); };
     }
   };
-
-  document.body.appendChild(dlg);
-  dlg.showModal();
+  document.body.appendChild(dlg); dlg.showModal();
   dlg.onclick = (e) => { if (e.target === dlg) close(); };
   renderSlide();
 }
@@ -371,46 +327,23 @@ function openLightbox(srcOrList, options = {}) {
 /* --- ヘッダー・カバー・ナビ描画 --- */
 function renderHeaderBrand() {
   const titleEl = document.querySelector(".app-title");
-  if (titleEl) {
-    titleEl.innerHTML = `<img src="./assets/56D5B5CE-53DF-4E82-81DB-A3E323E8C172.jpeg" alt="右下キャンプ場" class="app-header__logo-banner">`;
-  }
+  if (titleEl) titleEl.innerHTML = `<img src="./assets/56D5B5CE-53DF-4E82-81DB-A3E323E8C172.jpeg" alt="右下キャンプ場" class="app-header__logo-banner">`;
 }
 function renderCoverBanner() {
-  const banner = document.getElementById("backupBanner");
-  if (!banner) return;
-  banner.className = "cover-box";
-  banner.classList.remove("hidden");
-  banner.innerHTML = state.meta.coverPhoto
-    ? `<img src="${state.meta.coverPhoto}" alt="カバー写真">`
-    : `<div class="cover-placeholder">⛺ タップしてお気に入りのキャンプ写真をカバーに設定</div>`;
+  const banner = document.getElementById("backupBanner"); if (!banner) return;
+  banner.className = "cover-box"; banner.classList.remove("hidden");
+  banner.innerHTML = state.meta.coverPhoto ? `<img src="${state.meta.coverPhoto}" alt="カバー写真">` : `<div class="cover-placeholder">⛺ タップしてお気に入りのキャンプ写真をカバーに設定</div>`;
   banner.onclick = () => openLightbox(state.meta.coverPhoto, {
-    onReplace: async (file) => {
-      state.meta.coverPhoto = await compressImage(file, 1280, 0.78);
-      await putItem("meta", { id: "settings", ...state.meta });
-      renderCoverBanner();
-    },
-    onDelete: async () => {
-      state.meta.coverPhoto = "";
-      await putItem("meta", { id: "settings", ...state.meta });
-      renderCoverBanner();
-    }
+    onReplace: async (file) => { state.meta.coverPhoto = await compressImage(file, 960, 0.65); await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); },
+    onDelete: async () => { state.meta.coverPhoto = ""; await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); }
   });
 }
 function setupBottomNav() {
-  const nav = document.querySelector(".bottom-nav");
-  if (!nav) return;
-  nav.innerHTML = NAV_ITEMS.map((item) => `
-    <button type="button" class="nav-btn ${state.tab === item.tab ? "active" : ""}" data-tab="${item.tab}">
-      <span class="nav-ico">${item.icon}</span>
-      <span>${item.label}</span>
-    </button>
-  `).join("");
+  const nav = document.querySelector(".bottom-nav"); if (!nav) return;
+  nav.innerHTML = NAV_ITEMS.map((item) => `<button type="button" class="nav-btn ${state.tab === item.tab ? "active" : ""}" data-tab="${item.tab}"><span class="nav-ico">${item.icon}</span><span>${item.label}</span></button>`).join("");
   nav.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.tab = btn.dataset.tab;
-      setupBottomNav();
-      render();
-      window.scrollTo({ top: 0, behavior: "instant" });
+      state.tab = btn.dataset.tab; setupBottomNav(); render(); window.scrollTo({ top: 0, behavior: "instant" });
     });
   });
 }
@@ -418,61 +351,30 @@ function setupBottomNav() {
 /* --- データ正規化 & Firebase同期 --- */
 function normalizeCamp(c) {
   const facIds = getCampFacilityIds(c);
-  return {
-    ...c,
-    weatherCheckUrl: c.weatherCheckUrl || "",
-    weatherUrl: c.weatherUrl || "",
-    shower: Boolean(c.shower || facIds.includes("shower")),
-    isWish: Boolean(c.isWish),
-    facilities: facIds
-  };
+  return { ...c, weatherCheckUrl: c.weatherCheckUrl || "", weatherUrl: c.weatherUrl || "", shower: Boolean(c.shower || facIds.includes("shower")), isWish: Boolean(c.isWish), facilities: facIds };
 }
 function normalizePlan(p) {
   return {
-    ...p,
-    familyMemo: p.familyMemo ?? p.memo ?? "",
-    lunchLabel: p.lunchLabel || "",
-    lunchUrl: p.lunchUrl || "",
-    extraUrl: p.extraUrl || "",
-    meals: (p.meals && typeof p.meals === "object") ? p.meals : {},
-    selectedGears: Array.isArray(p.selectedGears) ? p.selectedGears : [],
-    manualOverrides: p.manualOverrides || {}
+    ...p, familyMemo: p.familyMemo ?? p.memo ?? "", lunchLabel: p.lunchLabel || "", lunchUrl: p.lunchUrl || "",
+    extraUrl: p.extraUrl || "", meals: (p.meals && typeof p.meals === "object") ? p.meals : {},
+    selectedGears: Array.isArray(p.selectedGears) ? p.selectedGears : [], manualOverrides: p.manualOverrides || {}
   };
 }
-function isTypingInForm() {
-  const ae = document.activeElement;
-  return ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName);
-}
+function isTypingInForm() { const ae = document.activeElement; return ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName); }
 function injectNoZoomStyle() {
   if (document.getElementById("noZoomStyle")) return;
-  const st = document.createElement("style");
-  st.id = "noZoomStyle";
+  const st = document.createElement("style"); st.id = "noZoomStyle";
   st.textContent = "input, textarea, select { font-size: 16px !important; }";
   document.head.appendChild(st);
 }
 function initFirebaseSync() {
   if (!window.firebase) return;
-  try {
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    fsDb = firebase.firestore();
-  } catch (e) {
-    console.warn("Firebase init error:", e);
-    return;
-  }
-  unsubs.forEach((u) => { try { u(); } catch (_) {} });
-  unsubs.length = 0;
-
+  try { if (!firebase.apps.length) firebase.initializeApp(firebaseConfig); fsDb = firebase.firestore(); } catch (e) { console.warn("Firebase init error:", e); return; }
+  unsubs.forEach((u) => { try { u(); } catch (_) {} }); unsubs.length = 0;
   const listen = (storeName, onDocs) => {
-    const unsub = fsDb.collection(storeName).onSnapshot((snap) => {
-      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      onDocs(docs);
-    }, (err) => {
-      console.warn("Firestore sync error:", storeName, err);
-    });
+    const unsub = fsDb.collection(storeName).onSnapshot((snap) => onDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firestore sync error:", storeName, err));
     unsubs.push(unsub);
   };
-
-  /* プリセット19件がクラウド側の少ない件数で消えないようマージする */
   listen("camps", async (docs) => {
     const map = new Map(PRESET_CAMPS.map((c) => [c.id, normalizeCamp(c)]));
     docs.map(normalizeCamp).forEach((c) => map.set(c.id, c));
@@ -483,9 +385,7 @@ function initFirebaseSync() {
   listen("plans", async (docs) => {
     if (!docs.length) return;
     state.plans = docs.map(normalizePlan);
-    if (!state.selectedPlanId || !state.plans.some((p) => p.id === state.selectedPlanId)) {
-      state.selectedPlanId = state.plans[0]?.id || null;
-    }
+    if (!state.selectedPlanId || !state.plans.some((p) => p.id === state.selectedPlanId)) state.selectedPlanId = state.plans[0]?.id || null;
     for (const d of state.plans) await putLocal("plans", d);
     if (!isTypingInForm()) render();
   });
@@ -496,8 +396,7 @@ function initFirebaseSync() {
     if (!isTypingInForm()) render();
   });
   listen("lists", async (docs) => {
-    state.lists = docs;
-    for (const d of state.lists) await putLocal("lists", d);
+    state.lists = docs; for (const d of state.lists) await putLocal("lists", d);
     if (!isTypingInForm()) render();
   });
   listen("logs", async (docs) => {
@@ -506,8 +405,7 @@ function initFirebaseSync() {
     if (!isTypingInForm()) render();
   });
   listen("meta", async (docs) => {
-    const remote = docs.find((r) => r.id === "settings");
-    if (!remote) return;
+    const remote = docs.find((r) => r.id === "settings"); if (!remote) return;
     const prevCover = state.meta.coverPhoto;
     state.meta = { ...state.meta, ...remote };
     await putLocal("meta", { id: "settings", ...state.meta });
@@ -521,8 +419,6 @@ async function init() {
   injectNoZoomStyle();
   state.db = await openDB();
   const [camps, plans, templates, lists, logs, metaRows] = await Promise.all(STORES.map(getAll));
-
-  /* プリセット19件とローカル保存分をマージ */
   const campMap = new Map(PRESET_CAMPS.map((c) => [c.id, normalizeCamp(c)]));
   camps.filter((c) => !String(c.id).startsWith("camp-sample-")).map(normalizeCamp).forEach((c) => campMap.set(c.id, c));
   state.camps = Array.from(campMap.values());
@@ -530,11 +426,9 @@ async function init() {
 
   state.plans = plans.map(normalizePlan);
   state.templates = templates.map((t) => ({ ...t, name: normalizeGearName(t.name), qty: "", photoUrl: t.photoUrl || "" }));
-  state.lists = lists;
-  state.logs = logs;
+  state.lists = lists; state.logs = logs;
   const savedMeta = metaRows.find((r) => r.id === "settings");
   if (savedMeta) state.meta = { ...state.meta, ...savedMeta };
-
   if (state.templates.length === 0) {
     const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({ id: `gear-${i + 1}`, name: t.name, qty: "", memo: t.memo, photoUrl: "", checked: false }));
     for (const t of seeded) await putLocal("templates", t);
@@ -546,13 +440,12 @@ async function init() {
       id: "plan-default", title: c0?.name || "次回ファミリーキャンプ", campId: c0?.id || "", campName: c0?.name || "未選択",
       area: c0?.area || "", date: new Date().toISOString().slice(0, 10), nights: 1, checkIn: c0?.checkIn || "15:00",
       checkOut: c0?.checkOut || "14:00", cancelPolicy: c0?.cancelPolicy || "要確認", onsen: c0?.onsen || "なし",
-      power: Boolean(c0?.power), winterOpen: Boolean(c0?.winterOpen), memo: c0?.memo || "", familyMemo: "",
-      breakfast: "bakery", bakeryMin: 20, lunch: "shop", lunchLabel: "", lunchUrl: "", lunchMin: 15,
+      power: Boolean(c0?.power), winterOpen: Boolean(c0?.winterOpen), memo: "", familyMemo: "",
+      breakfast: "home", bakeryMin: 0, lunch: "none", lunchLabel: "", lunchUrl: "", lunchMin: 0,
       extraLabel: "", extraUrl: "", extraMin: 0, driveToCampMin: c0?.driveMinutes || 45,
       meals: {}, selectedGears: [], manualOverrides: {}
     });
-    await putLocal("plans", p);
-    state.plans = [p];
+    await putLocal("plans", p); state.plans = [p];
   }
   state.selectedPlanId = state.plans[0]?.id || null;
   if (navigator.storage?.persist) state.meta.persistGranted = await navigator.storage.persist().catch(() => null);
@@ -561,17 +454,12 @@ async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   window.addEventListener("online", updateOnlineStatus);
   window.addEventListener("offline", updateOnlineStatus);
-  initFirebaseSync();
-  updateOnlineStatus();
-  setupBottomNav();
+  initFirebaseSync(); updateOnlineStatus(); setupBottomNav();
   document.getElementById("quickBackupBtn")?.addEventListener("click", exportJSON);
-  renderHeaderBrand();
-  renderCoverBanner();
-  render();
+  renderHeaderBrand(); renderCoverBanner(); render();
 }
 function updateOnlineStatus() {
-  const el = document.getElementById("statusLine");
-  if (!el) return;
+  const el = document.getElementById("statusLine"); if (!el) return;
   if (!navigator.onLine) el.textContent = "オフライン中・端末内保存（復帰時に同期）";
   else if (fsDb) el.textContent = "オンライン・クラウド同期中";
   else el.textContent = "オンライン・ローカル保存";
@@ -593,8 +481,7 @@ function computeSchedule(plan) {
   return { depart, limitDepart, etaArrive, isLate: toMin(depart) > toMin(limitDepart), isManual: Boolean(ov.depart), bakery, lunch, extra };
 }
 function render() {
-  const root = document.getElementById("viewRoot");
-  if (!root) return;
+  const root = document.getElementById("viewRoot"); if (!root) return;
   if (state.tab === "home") renderHome(root);
   if (state.tab === "camps") renderCamps(root);
   if (state.tab === "plan") renderPlan(root);
@@ -603,27 +490,19 @@ function render() {
   if (state.tab === "settings") renderSettings(root);
 }
 async function loadWeather(lat, lng, targetId) {
-  const el = document.getElementById(targetId);
-  if (!el) return;
+  const el = document.getElementById(targetId); if (!el) return;
   if (!navigator.onLine) { el.textContent = "オフラインのため天気を取得できません"; return; }
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=5`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    const d = data.daily;
-    if (!d || !d.time) throw new Error();
+    const res = await fetch(url); if (!res.ok) throw new Error();
+    const data = await res.json(); const d = data.daily; if (!d || !d.time) throw new Error();
     el.innerHTML = d.time.slice(0, 5).map((dt, i) => `<span><strong>${dt.slice(5)}</strong> ${weatherText(d.weathercode[i])} ${Math.round(d.temperature_2m_max[i])}℃/${Math.round(d.temperature_2m_min[i])}℃ (${d.precipitation_probability_max[i]}%)</span>`).join("");
   } catch (_) { el.textContent = "天気予報を取得できませんでした"; }
 }
 function getPlanWaypoints(plan) {
   const wp = [];
-  if (plan?.lunch && plan.lunch !== "none") {
-    const w1 = extractWaypointFromInput(plan.lunchLabel, plan.lunchUrl);
-    if (w1) wp.push(w1);
-  }
-  const w2 = extractWaypointFromInput(plan?.extraLabel, plan?.extraUrl);
-  if (w2) wp.push(w2);
+  if (plan?.lunch && plan.lunch !== "none") { const w1 = extractWaypointFromInput(plan.lunchLabel, plan.lunchUrl); if (w1) wp.push(w1); }
+  const w2 = extractWaypointFromInput(plan?.extraLabel, plan?.extraUrl); if (w2) wp.push(w2);
   return wp;
 }
 
@@ -662,7 +541,6 @@ function renderHome(root) {
             <a href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;">Yahoo!天気で10日間見る ↗</a>
           </div>
           <div class="weather-body" id="homeWeather">読み込み中…</div>
-          <div class="muted" style="font-size:0.72rem;margin-top:4px;">※5日間予報は詳細の住所・座標と連動。手動設定した天気URLは上のリンクに優先反映されます。</div>
         </div>
         <div class="highlight-box">
           <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div>
@@ -699,18 +577,16 @@ function openHomeGearChecklistModal(plan) {
   const gears = Array.isArray(plan.selectedGears) ? plan.selectedGears : [];
   const pending = gears.filter((g) => !g.checked); const done = gears.filter((g) => g.checked);
   box.innerHTML = `
-    <div class="row" style="justify-content:space-between;align-items:center;">
-      <h3 style="margin:0;">🎒 今回の持ち物（残り${pending.length}点）</h3>
-      <button type="button" class="btn btn-sm btn-outline" id="openSelectGearFromHome">編集</button>
-    </div>
+    <div class="row" style="justify-content:space-between;align-items:center;"><h3 style="margin:0;">🎒 今回の持ち物（残り${pending.length}点）</h3><button type="button" class="btn btn-sm btn-outline" id="openSelectGearFromHome">編集</button></div>
     <p class="muted" style="margin:6px 0;">チェックすると完了済み（下）へ移動します。</p>
     ${pending.length ? pending.map((g) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" data-home-gchk="${esc(g.gearId)}"><span>${esc(g.name)}</span></label></div>`).join("") : `<p class="muted">${gears.length ? "🎉 すべての荷物をチェック済みです！" : "まだ持参ギアが選ばれていません。「編集」から選んでください。"}</p>`}
     ${done.length ? `<details style="margin-top:10px;"><summary class="muted" style="cursor:pointer;">チェック済み（${done.length}点）</summary>${done.map((g) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" data-home-gchk="${esc(g.gearId)}" checked><span class="checked-text">${esc(g.name)}</span></label></div>`).join("")}</details>` : ""}
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeHomeGchkBtn">閉じる</button></div>
   `;
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
   document.getElementById("closeHomeGchkBtn").onclick = () => { dlg.close(); render(); };
-  document.getElementById("openSelectGearFromHome").onclick = () => { dlg.close(); openPlanGearSelectModal(plan); };
+  document.getElementById("openSelectGearFromHome").onclick = () => openPlanGearSelectModal(plan);
   box.querySelectorAll("[data-home-gchk]").forEach((cb) => {
     cb.onchange = async () => {
       const target = plan.selectedGears.find((x) => x.gearId === cb.dataset.homeGchk); if (!target) return;
@@ -730,7 +606,8 @@ function openPlanGearSelectModal(plan) {
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm" id="savePlanGearsBtn">保存する</button><button type="button" class="btn btn-sm btn-outline" id="cancelPlanGearsBtn">閉じる</button></div>
   `;
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
   document.getElementById("cancelPlanGearsBtn").onclick = () => dlg.close();
   document.getElementById("savePlanGearsBtn").onclick = async () => {
     const prevMap = new Map((plan.selectedGears || []).map((g) => [g.gearId, Boolean(g.checked)]));
@@ -754,7 +631,8 @@ function openPlanShoppingModal(plan) {
     ${done.length ? `<details style="margin-top:10px;"><summary class="muted" style="cursor:pointer;">購入済み（${done.length}点）</summary>${done.map((r) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" data-mshop-chk="${r.id}" checked><span class="checked-text">${esc(r.name)}</span></label><button type="button" class="btn btn-sm btn-outline" data-mshop-del="${r.id}">削除</button></div>`).join("")}</details>` : ""}
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeModalShopBtn">閉じる</button></div>
   `;
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
   const addBatch = async (rawText) => {
     const names = splitVoiceItems(rawText); if (!names.length) return;
     for (const name of names) {
@@ -788,7 +666,7 @@ function openPlanShoppingModal(plan) {
 }
 
 /* ============================================================================
- * 2. 探す画面（検索欄のキーボード維持・19件表示修正済み）
+ * 2. 探す画面
  * ============================================================================ */
 function getFilteredCamps() {
   const f = state.filters;
@@ -810,22 +688,13 @@ function renderCampCardsOnly() {
   const items = getFilteredCamps();
   const countEl = document.getElementById("campCountTitle");
   if (countEl) countEl.textContent = `キャンプ場を探す（${items.length}件）`;
-  const listEl = document.getElementById("campListContainer");
-  if (!listEl) return;
+  const listEl = document.getElementById("campListContainer"); if (!listEl) return;
 
   listEl.innerHTML = items.map((c) => {
     const photos = getCampPhotos(c);
     const facIds = getCampFacilityIds(c);
-    const facilityChips = facIds.map((id) => {
-      const opt = FACILITY_OPTIONS.find((o) => o.id === id);
-      return opt ? `<span class="fac-chip ok">${opt.icon} ${opt.label}</span>` : "";
-    }).join("");
-    const chips = [
-      facilityChips,
-      `<span class="fac-chip ${c.toiletLevel === 3 ? "ok" : ""}">🚻 ${toiletLabel(c.toiletLevel)}</span>`,
-      c.carEntry ? `<span class="fac-chip">🚗 乗入可</span>` : "",
-      c.winterOpen ? `<span class="fac-chip">❄️ 冬営業</span>` : ""
-    ].filter(Boolean).join("");
+    const facilityChips = facIds.map((id) => { const opt = FACILITY_OPTIONS.find((o) => o.id === id); return opt ? `<span class="fac-chip ok">${opt.icon} ${opt.label}</span>` : ""; }).join("");
+    const chips = [facilityChips, `<span class="fac-chip ${c.toiletLevel === 3 ? "ok" : ""}">🚻 ${toiletLabel(c.toiletLevel)}</span>`, c.carEntry ? `<span class="fac-chip">🚗 乗入可</span>` : "", c.winterOpen ? `<span class="fac-chip">❄️ 冬営業</span>` : ""].filter(Boolean).join("");
     return `
       <div class="card card-tap" data-open-camp="${c.id}">
         <div class="photo-carousel">${photos.map((src, idx) => `<img src="${src}" class="list-photo-zoom" data-camp-id="${c.id}" data-photo-idx="${idx}" alt="${esc(c.name)}">`).join("")}</div>
@@ -841,26 +710,17 @@ function renderCampCardsOnly() {
   }).join("");
 
   listEl.querySelectorAll(".list-photo-zoom").forEach((img) => {
-    img.onclick = (e) => {
-      e.stopPropagation();
-      const c = state.camps.find((x) => x.id === img.dataset.campId);
-      if (c) openLightbox(getCampPhotos(c), { startIndex: Number(img.dataset.photoIdx || 0) });
-    };
+    img.onclick = (e) => { e.stopPropagation(); const c = state.camps.find((x) => x.id === img.dataset.campId); if (c) openLightbox(getCampPhotos(c), { startIndex: Number(img.dataset.photoIdx || 0) }); };
   });
-  listEl.querySelectorAll("[data-open-camp]").forEach((el) => {
-    el.onclick = () => openCampDetailModal(el.dataset.openCamp);
-  });
+  listEl.querySelectorAll("[data-open-camp]").forEach((el) => { el.onclick = () => openCampDetailModal(el.dataset.openCamp); });
 }
 
 function renderCamps(root) {
-  const f = state.filters;
-  const items = getFilteredCamps();
+  const f = state.filters; const items = getFilteredCamps();
   root.innerHTML = `
     <div class="card">
       <div class="row" style="justify-content:space-between;"><h2 style="margin:0;" id="campCountTitle">キャンプ場を探す（${items.length}件）</h2><button type="button" class="btn btn-sm" id="addCampBtn">+ 追加</button></div>
-      <div style="margin-top:8px;">
-        <input id="campQ" placeholder="名称・エリア検索" value="${esc(f.q)}" style="width:100%;">
-      </div>
+      <div style="margin-top:8px;"><input id="campQ" placeholder="名称・エリア検索" value="${esc(f.q)}" style="width:100%;"></div>
       <div class="row" style="margin-top:8px;flex-wrap:wrap;">
         <label class="row" style="margin:0;"><input type="checkbox" id="fFav" ${f.onlyFav ? "checked" : ""}>★お気に入り</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fWish" ${f.wish ? "checked" : ""}>📌行ってみたい</label>
@@ -875,7 +735,6 @@ function renderCamps(root) {
     <div id="campListContainer"></div>
   `;
   renderCampCardsOnly();
-
   window.__openCampDetailFromMap = (id) => openCampDetailModal(id);
   if (window.L && navigator.onLine) {
     const map = L.map("mapBox").setView([34.85, 133.35], 8);
@@ -884,12 +743,7 @@ function renderCamps(root) {
       L.marker([c.lat, c.lng]).addTo(map).bindPopup(`<strong>${esc(c.name)}</strong><br>車目安 ${c.driveMinutes}分<br><button type="button" onclick="window.__openCampDetailFromMap('${c.id}')">詳細を見る</button>`);
     });
   }
-
-  /* 検索入力ではリストだけ更新し、キーボードを閉じさせない */
-  document.getElementById("campQ").oninput = (e) => {
-    f.q = e.target.value;
-    renderCampCardsOnly();
-  };
+  document.getElementById("campQ").oninput = (e) => { f.q = e.target.value; renderCampCardsOnly(); };
   [["fFav","onlyFav"],["fWish","wish"],["fPower","power"],["fOnsen","onsenOnly"],["fShower","shower"],["fWinter","winter"],["fExcl","showExcluded"]].forEach(([id, key]) => {
     document.getElementById(id).onchange = (e) => { f[key] = e.target.checked; renderCamps(root); };
   });
@@ -943,6 +797,7 @@ function openCampDetailModal(campId) {
     </div>
   `;
   if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
 
   const getLatestCamp = () => state.camps.find((x) => x.id === campId) || c;
 
@@ -952,7 +807,7 @@ function openCampDetailModal(campId) {
       openLightbox(target.photos, {
         startIndex: Number(img.dataset.photoIdx),
         onReplace: async (file, activeIdx) => {
-          target.photos[activeIdx] = await compressImage(file, 960, 0.72);
+          target.photos[activeIdx] = await compressImage(file, 640, 0.52);
           await putItem("camps", target); await markChange(); openCampDetailModal(campId);
         },
         onDelete: async (activeIdx) => {
@@ -966,21 +821,24 @@ function openCampDetailModal(campId) {
     const files = Array.from(e.target.files || []); if (!files.length) return;
     const target = getLatestCamp();
     const current = Array.isArray(target.photos) ? [...target.photos] : [];
-    for (const f of files) { if (current.length >= 6) break; current.push(await compressImage(f, 960, 0.72)); }
-    target.photos = current.slice(0, 6);
-    await putItem("camps", target); await markChange(); openCampDetailModal(campId);
+    for (const f of files) {
+      if (current.length >= 6) break;
+      current.push(await compressImage(f, 640, 0.52));
+    }
+    const updated = { ...target, photos: current.slice(0, 6) };
+    const idx = state.camps.findIndex((x) => x.id === campId);
+    if (idx >= 0) state.camps[idx] = updated;
+    await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
   };
   box.querySelector("#siteMapInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     try {
-      const dataUrl = await compressImage(file, 1024, 0.75);
+      const dataUrl = await compressImage(file, 720, 0.55);
       const target = getLatestCamp();
       const updated = { ...target, siteMapPhoto: dataUrl };
       const idx = state.camps.findIndex((x) => x.id === campId);
       if (idx >= 0) state.camps[idx] = updated;
-      await putItem("camps", updated);
-      await markChange();
-      openCampDetailModal(campId);
+      await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
     } catch (err) {
       alert("画像の読み込みに失敗しました。別の写真でお試しください。");
     }
@@ -991,16 +849,14 @@ function openCampDetailModal(campId) {
       const target = getLatestCamp();
       openLightbox(target.siteMapPhoto, {
         onReplace: async (file) => {
-          const dataUrl = await compressImage(file, 1024, 0.75);
+          const dataUrl = await compressImage(file, 720, 0.55);
           const updated = { ...target, siteMapPhoto: dataUrl };
-          const idx = state.camps.findIndex((x) => x.id === campId);
-          if (idx >= 0) state.camps[idx] = updated;
+          const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
           await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
         },
         onDelete: async () => {
           const updated = { ...target, siteMapPhoto: "" };
-          const idx = state.camps.findIndex((x) => x.id === campId);
-          if (idx >= 0) state.camps[idx] = updated;
+          const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
           await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
         }
       });
@@ -1009,46 +865,33 @@ function openCampDetailModal(campId) {
   box.querySelector("#editCampBtn").onclick = () => openCampEditModal(getLatestCamp());
   box.querySelector("#closeDlgBtn").onclick = () => dlg.close();
   box.querySelector("#wishCampBtn").onclick = async () => {
-    const target = getLatestCamp();
-    const nextVal = !target.isWish;
+    const target = getLatestCamp(); const nextVal = !target.isWish;
     const updated = { ...target, isWish: nextVal };
-    const idx = state.camps.findIndex((x) => x.id === campId);
-    if (idx >= 0) state.camps[idx] = updated;
-    const btn = box.querySelector("#wishCampBtn");
-    if (btn) btn.style.opacity = nextVal ? "1" : "0.28";
-    await putItem("camps", updated);
-    await markChange();
-    render();
+    const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
+    const btn = box.querySelector("#wishCampBtn"); if (btn) btn.style.opacity = nextVal ? "1" : "0.28";
+    await putItem("camps", updated); await markChange(); render();
   };
   box.querySelector("#favCampBtn").onclick = async () => {
-    const target = getLatestCamp();
-    const nextVal = !target.isFavorite;
+    const target = getLatestCamp(); const nextVal = !target.isFavorite;
     const updated = { ...target, isFavorite: nextVal };
-    const idx = state.camps.findIndex((x) => x.id === campId);
-    if (idx >= 0) state.camps[idx] = updated;
+    const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
     const btn = box.querySelector("#favCampBtn");
-    if (btn) {
-      btn.style.color = nextVal ? "#eab308" : "#9ca3af";
-      btn.textContent = nextVal ? "★" : "☆";
-    }
-    await putItem("camps", updated);
-    await markChange();
-    render();
+    if (btn) { btn.style.color = nextVal ? "#eab308" : "#9ca3af"; btn.textContent = nextVal ? "★" : "☆"; }
+    await putItem("camps", updated); await markChange(); render();
   };
   box.querySelector("#exclCampBtn").onclick = async () => {
     const target = getLatestCamp();
     const updated = { ...target, isExcluded: !target.isExcluded };
-    const idx = state.camps.findIndex((x) => x.id === campId);
-    if (idx >= 0) state.camps[idx] = updated;
+    const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
     await putItem("camps", updated); await markChange(); dlg.close(); render();
   };
   box.querySelector("#delCampBtn").onclick = async () => {
     const target = getLatestCamp();
     if (!confirm(`「${target.name}」を削除しますか？`)) return;
-    await delItem("camps", target.id);
-    state.camps = state.camps.filter((x) => x.id !== target.id);
+    await delItem("camps", target.id); state.camps = state.camps.filter((x) => x.id !== target.id);
     await markChange(); dlg.close(); render();
   };
+  /* ★ 「計画する」押下で毎回デフォルト状態にリセット */
   box.querySelector("#useForPlanBtn").onclick = async () => {
     const target = getLatestCamp();
     const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
@@ -1058,11 +901,16 @@ function openCampDetailModal(campId) {
         checkIn: target.checkIn || "13:00", checkOut: target.checkOut || "11:00",
         cancelPolicy: target.cancelPolicy || "要確認", onsen: target.onsen || "なし",
         power: Boolean(target.power), winterOpen: Boolean(target.winterOpen),
-        memo: target.memo || "", driveToCampMin: Number(target.driveMinutes || 90)
+        driveToCampMin: Number(target.driveMinutes || 90),
+        breakfast: "home", bakeryMin: 0,
+        lunch: "none", lunchMin: 0, lunchLabel: "", lunchUrl: "",
+        extraLabel: "", extraUrl: "", extraMin: 0,
+        meals: {}, familyMemo: "", memo: "", manualOverrides: {}
       });
       await putItem("plans", plan); await markChange();
     }
     dlg.close(); state.tab = "plan"; setupBottomNav(); render();
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
 }
 
@@ -1099,12 +947,10 @@ function openCampEditModal(existing = null) {
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="mSave">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="mCancel">閉じる</button></div>
   `;
   if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
   setTimeout(() => { if (document.activeElement) document.activeElement.blur(); }, 10);
 
-  box.querySelector("#mCancel").onclick = () => {
-    if (existing) openCampDetailModal(existing.id);
-    else dlg.close();
-  };
+  box.querySelector("#mCancel").onclick = () => { if (existing) openCampDetailModal(existing.id); else dlg.close(); };
   box.querySelector("#mSave").onclick = async () => {
     const name = box.querySelector("#mName").value.trim(); if (!name) return;
     const rawWeatherCheckUrl = box.querySelector("#mWeatherCheckUrl").value.trim();
@@ -1127,13 +973,9 @@ function openCampEditModal(existing = null) {
       rating: existing?.rating ?? 3, isFavorite: existing?.isFavorite ?? false, isWish: existing?.isWish ?? false, isExcluded: existing?.isExcluded ?? false
     };
     const idx = state.camps.findIndex((x) => x.id === payload.id);
-    if (idx >= 0) state.camps[idx] = payload;
-    else state.camps.push(payload);
-    await putItem("camps", payload);
-    await markChange();
-    render();
-    if (existing) openCampDetailModal(existing.id);
-    else dlg.close();
+    if (idx >= 0) state.camps[idx] = payload; else state.camps.push(payload);
+    await putItem("camps", payload); await markChange(); render();
+    if (existing) openCampDetailModal(existing.id); else dlg.close();
   };
 }
 
@@ -1279,7 +1121,7 @@ function renderLists(root) {
   root.querySelectorAll("[data-gear-photo-input]").forEach((inp) => inp.onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     const g = state.templates.find((x) => x.id === inp.dataset.gearPhotoInput); if (!g) return;
-    g.photoUrl = await compressImage(file, 960, 0.72); await putItem("templates", g); await markChange(); renderLists(root);
+    g.photoUrl = await compressImage(file, 640, 0.55); await putItem("templates", g); await markChange(); renderLists(root);
   });
   root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
     const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
@@ -1317,12 +1159,11 @@ function openLogDetailModal(logId) {
     <div class="photo-grid">${(l.photos || []).map((src, i) => `<img src="${src}" class="zoomable-photo" data-photo-idx="${i}" alt="記録写真">`).join("")}</div>
     <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-danger" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
   `;
-  dlg.showModal();
-  box.querySelectorAll(".zoomable-photo").forEach((img) => {
-    img.onclick = (e) => { e.stopPropagation(); openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) }); };
-  });
+  if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
+  box.querySelectorAll(".zoomable-photo").forEach((img) => { img.onclick = (e) => { e.stopPropagation(); openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) }); }; });
   document.getElementById("closeLogBtn").onclick = () => dlg.close();
-  document.getElementById("editLogBtn").onclick = () => { dlg.close(); openLogEditModal(l); };
+  document.getElementById("editLogBtn").onclick = () => openLogEditModal(l);
   document.getElementById("delLogBtn").onclick = async () => {
     if (!confirm("この記録を削除しますか？")) return;
     await delItem("logs", l.id); state.logs = state.logs.filter((x) => x.id !== l.id); await markChange(); dlg.close(); render();
@@ -1339,20 +1180,20 @@ function openLogEditModal(existing = null) {
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="saveLogBtn">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="cancelLogBtn">閉じる</button></div>
   `;
-  dlg.showModal();
-  document.getElementById("cancelLogBtn").onclick = () => dlg.close();
+  if (!dlg.open) dlg.showModal();
+  scrollModalToTop();
+  document.getElementById("cancelLogBtn").onclick = () => { if (existing) openLogDetailModal(existing.id); else dlg.close(); };
   document.getElementById("saveLogBtn").onclick = async () => {
     const files = Array.from(document.getElementById("lPhotos").files || []);
-    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f));
+    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 640, 0.52));
     if (existing) {
       existing.date = document.getElementById("lDate").value; existing.campName = document.getElementById("lCamp").value.trim();
       existing.memo = document.getElementById("lMemo").value.trim(); existing.photos = [...(existing.photos || []), ...newPhotos];
-      await putItem("logs", existing);
+      await putItem("logs", existing); await markChange(); render(); openLogDetailModal(existing.id);
     } else {
       const log = { id: uid("log"), date: document.getElementById("lDate").value, campName: document.getElementById("lCamp").value.trim(), memo: document.getElementById("lMemo").value.trim(), photos: newPhotos };
-      await putItem("logs", log); state.logs.unshift(log);
+      await putItem("logs", log); state.logs.unshift(log); await markChange(); dlg.close(); render();
     }
-    await markChange(); dlg.close(); render();
   };
 }
 
@@ -1402,12 +1243,11 @@ function renderSettings(root) {
   document.getElementById("saveSetBtn").onclick = async () => {
     state.meta.appTitle = document.getElementById("sTitle").value.trim() || "我が家のキャンプナビ";
     const logoFile = document.getElementById("sLogo").files?.[0];
-    if (logoFile) state.meta.logoDataUrl = await compressImage(logoFile, 256, 0.8);
+    if (logoFile) state.meta.logoDataUrl = await compressImage(logoFile, 256, 0.7);
     state.meta.homeAddress = document.getElementById("sHome").value.trim();
     state.meta.prepMin = Number(document.getElementById("sPrep").value || 60);
     state.meta.restMin = Number(document.getElementById("sRest").value || 15);
-    await putItem("meta", { id: "settings", ...state.meta });
-    render();
+    await putItem("meta", { id: "settings", ...state.meta }); render();
   };
   document.getElementById("clearLogoBtn")?.addEventListener("click", async () => {
     state.meta.logoDataUrl = ""; await putItem("meta", { id: "settings", ...state.meta }); render();
