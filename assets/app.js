@@ -1,15 +1,14 @@
 /* ============================================================================
  * 我が家のキャンプナビ v3 - 完全版 (Firebase Realtime Sync対応)
  * ----------------------------------------------------------------------------
- * [全修正済み]
- * 1. ロゴ・カバー画像のチラつき防止
- * 2. 「探す」検索欄でキーボードが消えない
- * 3. キャンプ場19件が5件に減らないマージ処理
- * 4. iPhone入力時の勝手な画面ズーム防止
- * 5. 写真6枚＋場内マップ＋カメラ撮影が確実に保存される軽量圧縮(Firestore 1MB対策)
- * 6. 詳細画面・計画画面を開いたときに必ず一番上から表示
- * 7. 「計画する」を押したら朝食=自宅・昼食=寄らない・他は空白にリセット
- * 8. 編集後の「更新する」「閉じる」で詳細画面に戻る
+ * [全修正・追加済み]
+ * 1. 写真6枚＋場内マップ1枚をエラーなく保存する最適化圧縮 (Firestore 1MB対策)
+ * 2. 写真拡大ライトボックス内のみの2本指ピンチズーム＆ドラッグ移動 (他はズーム防止)
+ * 3. モーダル表示中の背景スクロールロック（編集→詳細復帰時のスクロール不具合解消）
+ * 4. 編集画面の指定並び順・サイト料金名称変更・最終更新日の自動記録
+ * 5. 探す画面に「遊具」フィルタ追加＋カードに地面・支払いミニタグ表示
+ * 6. 計画画面に「概算料金」＋「電源追加」チェックボックス（自動加算）
+ * 7. ホーム画面にカウントダウン・トータル料金・支払い・IN/OUT・設備アイコンのみ・合計ルート目安
  * ============================================================================ */
 
 const DB_NAME = "camp_nav_v3_p0_db";
@@ -32,7 +31,7 @@ const unsubs = [];
 /* --- 定数・マスタデータ --- */
 const FACILITY_OPTIONS = [
   { id: "hot_water", label: "給湯", icon: "🚿" },
-  { id: "shower", label: "シャワー", icon: "🚿" },
+  { id: "shower", label: "シャワー", icon: "🛁" },
   { id: "onsen", label: "温泉", icon: "♨️" },
   { id: "power", label: "電源", icon: "🔌" },
   { id: "playground", label: "遊具", icon: "🛝" },
@@ -54,25 +53,25 @@ const DEFAULT_GEAR_ITEMS = [
 ];
 
 const PRESET_CAMPS = [
-  { id: "camp-keigamaru", name: "経ヶ丸オートキャンプ場", area: "岡山県井原市笹賀町", lat: 34.623, lng: 133.479, driveMinutes: 45, checkIn: "15:00", checkOut: "14:00", feeEstimate: 4500, powerFee: "+¥1,000", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "前日50%・当日100%", officialUrl: "https://www.ibarakankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "洗い場にお湯あり。大型遊具あり。電源追加料金は要確認。" },
-  { id: "camp-hiruzen", name: "蒜山高原キャンプ場", area: "岡山県真庭市蒜山上福田", lat: 35.308, lng: 133.668, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", hotWater: true, shower: true, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "shower", "power", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.qkamura.or.jp/hiruzen/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "雪中キャンプ実績あり。周辺施設が充実。" },
-  { id: "camp-tomsawyer", name: "トムソーヤ冒険村", area: "岡山県笠岡市美の浜", lat: 34.477, lng: 133.524, driveMinutes: 60, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.tomsawyer.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "家族での体験キャンプに使いやすい。" },
-  { id: "camp-yakage", name: "矢掛本陣憩いのキャンプ場", area: "岡山県小田郡矢掛町", lat: 34.633, lng: 133.596, driveMinutes: 55, checkIn: "13:00", checkOut: "11:00", feeEstimate: 4000, powerFee: "要確認", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: false, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://yakage-kankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "アクセス良好。" },
-  { id: "camp-hoshikukan", name: "星空間オートキャンプ場", area: "岡山県井原市美星町", lat: 34.688, lng: 133.553, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "星空観察が魅力。" },
-  { id: "camp-bingo", name: "広島県立びんご運動公園オートキャンプ場", area: "広島県尾道市栗原町", lat: 34.432, lng: 133.199, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bingo-sports.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "近場で動きやすい。" },
-  { id: "camp-onomichi", name: "尾道市マリン・ユース・センター", area: "広島県尾道市向島町", lat: 34.377, lng: 133.214, driveMinutes: 45, checkIn: "14:00", checkOut: "10:00", feeEstimate: 4500, powerFee: "なし/要確認", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: true, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 3, checkedAt: "2026-12-20", memo: "海辺のロケーション。" },
-  { id: "camp-ashida", name: "芦田湖オートキャンプ場", area: "広島県府中市諸毛町", lat: 34.597, lng: 133.257, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "福山から近い湖畔キャンプ場。" },
-  { id: "camp-yano", name: "矢野温泉公園四季の里", area: "広島県府中市上下町矢野", lat: 34.749, lng: 133.249, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "onsen", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉併設で冬も安心。" },
-  { id: "camp-bihoku", name: "国営備北丘陵公園備北オートビレッジ", area: "広島県庄原市三日市町", lat: 34.872, lng: 133.063, driveMinutes: 95, checkIn: "14:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "込み/要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bihokupark.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "設備水準が高くファミリー向け。" },
-  { id: "camp-onigadani", name: "ACN大鬼谷オートキャンプ場", area: "広島県庄原市高野町", lat: 35.025, lng: 133.058, driveMinutes: 115, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.onigadani.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "高規格で人気。" },
-  { id: "camp-sakugi", name: "江の川カヌー公園さくぎ", area: "広島県三次市作木町", lat: 34.937, lng: 132.811, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "川遊び・カヌー候補。" },
-  { id: "camp-takase", name: "鮎の里公園高瀬の湯", area: "広島県山県郡安芸太田町", lat: 34.614, lng: 132.273, driveMinutes: 155, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "場内", playground: false, carEntry: false, winterOpen: false, facilities: ["hot_water", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉近くでリフレッシュ。" },
-  { id: "camp-sawada", name: "大山リゾート 沢田ベース", area: "鳥取県西伯郡伯耆町", lat: 35.349, lng: 133.504, driveMinutes: 145, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "大山エリア候補。" },
-  { id: "camp-usagi", name: "出雲市うさぎ森林公園 夢の森うさぎ キャンプ村", area: "島根県出雲市佐田町", lat: 35.229, lng: 132.681, driveMinutes: 175, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "森の中のキャンプ村。" },
-  { id: "camp-shinji", name: "松江市宍道ふるさと森林公園", area: "島根県松江市宍道町", lat: 35.388, lng: 132.893, driveMinutes: 165, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "湖畔と森林の公園。" },
-  { id: "camp-mazeonoka", name: "まぜのおかオートキャンプ場", area: "徳島県海部郡海陽町", lat: 33.635, lng: 134.339, driveMinutes: 210, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.mazeonoka.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "四国方面の定番候補。" },
-  { id: "camp-setouchi-nf", name: "瀬戸内ナチュラルフィールド", area: "山口県周防大島町", lat: 33.903, lng: 132.275, driveMinutes: 135, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "瀬戸内ビュー候補。" },
-  { id: "camp-outdoorfun", name: "OutdoorFunキャンプフィールド", area: "香川県三豊市", lat: 34.185, lng: 133.658, driveMinutes: 95, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "香川エリア候補。" }
+  { id: "camp-keigamaru", name: "経ヶ丸オートキャンプ場", area: "岡山県井原市笹賀町", lat: 34.623, lng: 133.479, driveMinutes: 45, checkIn: "15:00", checkOut: "14:00", feeEstimate: 4500, powerFee: "+¥1,000", payment: "要確認", groundType: "芝", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "前日50%・当日100%", officialUrl: "https://www.ibarakankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "洗い場にお湯あり。大型遊具あり。電源追加料金は要確認。" },
+  { id: "camp-hiruzen", name: "蒜山高原キャンプ場", area: "岡山県真庭市蒜山上福田", lat: 35.308, lng: 133.668, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "芝/土", hotWater: true, shower: true, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "shower", "power", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.qkamura.or.jp/hiruzen/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "雪中キャンプ実績あり。周辺施設が充実。" },
+  { id: "camp-tomsawyer", name: "トムソーヤ冒険村", area: "岡山県笠岡市美の浜", lat: 34.477, lng: 133.524, driveMinutes: 60, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.tomsawyer.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "家族での体験キャンプに使いやすい。" },
+  { id: "camp-yakage", name: "矢掛本陣憩いのキャンプ場", area: "岡山県小田郡矢掛町", lat: 34.633, lng: 133.596, driveMinutes: 55, checkIn: "13:00", checkOut: "11:00", feeEstimate: 4000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: false, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://yakage-kankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "アクセス良好。" },
+  { id: "camp-hoshikukan", name: "星空間オートキャンプ場", area: "岡山県井原市美星町", lat: 34.688, lng: 133.553, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "星空観察が魅力。" },
+  { id: "camp-bingo", name: "広島県立びんご運動公園オートキャンプ場", area: "広島県尾道市栗原町", lat: 34.432, lng: 133.199, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bingo-sports.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "近場で動きやすい。" },
+  { id: "camp-onomichi", name: "尾道市マリン・ユース・センター", area: "広島県尾道市向島町", lat: 34.377, lng: 133.214, driveMinutes: 45, checkIn: "14:00", checkOut: "10:00", feeEstimate: 4500, powerFee: "なし/要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: true, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 3, checkedAt: "2026-12-20", memo: "海辺のロケーション。" },
+  { id: "camp-ashida", name: "芦田湖オートキャンプ場", area: "広島県府中市諸毛町", lat: 34.597, lng: 133.257, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "福山から近い湖畔キャンプ場。" },
+  { id: "camp-yano", name: "矢野温泉公園四季の里", area: "広島県府中市上下町矢野", lat: 34.749, lng: 133.249, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "onsen", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉併設で冬も安心。" },
+  { id: "camp-bihoku", name: "国営備北丘陵公園備北オートビレッジ", area: "広島県庄原市三日市町", lat: 34.872, lng: 133.063, driveMinutes: 95, checkIn: "14:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "込み/要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bihokupark.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "設備水準が高くファミリー向け。" },
+  { id: "camp-onigadani", name: "ACN大鬼谷オートキャンプ場", area: "広島県庄原市高野町", lat: 35.025, lng: 133.058, driveMinutes: 115, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.onigadani.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "高規格で人気。" },
+  { id: "camp-sakugi", name: "江の川カヌー公園さくぎ", area: "広島県三次市作木町", lat: 34.937, lng: 132.811, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "川遊び・カヌー候補。" },
+  { id: "camp-takase", name: "鮎の里公園高瀬の湯", area: "広島県山県郡安芸太田町", lat: 34.614, lng: 132.273, driveMinutes: 155, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "場内", playground: false, carEntry: false, winterOpen: false, facilities: ["hot_water", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉近くでリフレッシュ。" },
+  { id: "camp-sawada", name: "大山リゾート 沢田ベース", area: "鳥取県西伯郡伯耆町", lat: 35.349, lng: 133.504, driveMinutes: 145, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "大山エリア候補。" },
+  { id: "camp-usagi", name: "出雲市うさぎ森林公園 夢の森うさぎ キャンプ村", area: "島根県出雲市佐田町", lat: 35.229, lng: 132.681, driveMinutes: 175, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "森の中のキャンプ村。" },
+  { id: "camp-shinji", name: "松江市宍道ふるさと森林公園", area: "島根県松江市宍道町", lat: 35.388, lng: 132.893, driveMinutes: 165, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "湖畔と森林の公園。" },
+  { id: "camp-mazeonoka", name: "まぜのおかオートキャンプ場", area: "徳島県海部郡海陽町", lat: 33.635, lng: 134.339, driveMinutes: 210, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.mazeonoka.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "四国方面の定番候補。" },
+  { id: "camp-setouchi-nf", name: "瀬戸内ナチュラルフィールド", area: "山口県周防大島町", lat: 33.903, lng: 132.275, driveMinutes: 135, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "瀬戸内ビュー候補。" },
+  { id: "camp-outdoorfun", name: "OutdoorFunキャンプフィールド", area: "香川県三豊市", lat: 34.185, lng: 133.658, driveMinutes: 95, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "香川エリア候補。" }
 ];
 
 const NAV_ITEMS = [
@@ -104,7 +103,7 @@ const state = {
     persistGranted: null,
     storageEstimate: null
   },
-  filters: { q: "", onlyFav: false, wish: false, showExcluded: false, power: false, onsenOnly: false, shower: false, winter: false },
+  filters: { q: "", onlyFav: false, wish: false, showExcluded: false, power: false, onsenOnly: false, shower: false, playground: false, winter: false },
   selectedPlanId: null
 };
 
@@ -112,6 +111,19 @@ const state = {
 function uid(prefix = "id") { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 function esc(s = "") { return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 function normalizeGearName(name = "") { return String(name).replace(/\s*[（(]?\s*(全部一式|一式|\d+人分)\s*[）)]?/g, "").trim(); }
+function parseYenNumber(val = "") {
+  const num = String(val).replace(/,/g, "").match(/\d+/);
+  return num ? Number(num[0]) : 0;
+}
+function formatCountdown(dateStr) {
+  if (!dateStr) return "";
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const target = new Date(`${dateStr}T00:00:00`);
+  const diff = Math.round((target - today) / 86400000);
+  if (diff > 0) return `あと${diff}日`;
+  if (diff === 0) return "本日出発！";
+  return `${Math.abs(diff)}日前`;
+}
 function getCampFacilityIds(c) {
   const set = new Set(Array.isArray(c.facilities) ? c.facilities : []);
   if (c.hotWater) set.add("hot_water"); if (c.shower) set.add("shower"); if (c.power) set.add("power");
@@ -129,13 +141,35 @@ function getMealSlots(nights = 1) {
 function renderMealInputsHtml(nights, mealsData = {}) {
   return getMealSlots(nights).map((s) => `<label>${s.label}<input class="meal-input" data-meal-key="${s.key}" value="${esc(mealsData[s.key] || "")}" placeholder="メニューを入力"></label>`).join("");
 }
-function scrollModalToTop() {
-  const dlg = document.getElementById("modalDialog");
-  const box = document.getElementById("modalContent");
-  if (dlg) dlg.scrollTop = 0;
-  if (box) box.scrollTop = 0;
-  setTimeout(() => { if (dlg) dlg.scrollTop = 0; if (box) box.scrollTop = 0; }, 10);
+
+/* ★ モーダル表示中は背景のスクロールをロックし、詳細画面に戻った時の操作吸われを防止 */
+function setBodyScrollLock(locked) {
+  document.documentElement.style.overflow = locked ? "hidden" : "";
+  document.body.style.overflow = locked ? "hidden" : "";
 }
+function bindModalCloseHook() {
+  const dlg = document.getElementById("modalDialog");
+  if (!dlg || dlg.dataset.lockBound) return;
+  dlg.dataset.lockBound = "1";
+  dlg.addEventListener("close", () => setBodyScrollLock(false));
+  dlg.addEventListener("cancel", () => setBodyScrollLock(false));
+}
+function showModalClean(dlg, box) {
+  bindModalCloseHook();
+  setBodyScrollLock(true);
+  if (!dlg.open) dlg.showModal();
+  dlg.style.overscrollBehavior = "contain";
+  box.style.overscrollBehavior = "contain";
+  box.setAttribute("tabindex", "-1");
+  dlg.scrollTop = 0;
+  box.scrollTop = 0;
+  requestAnimationFrame(() => {
+    dlg.scrollTop = 0;
+    box.scrollTop = 0;
+    try { box.focus({ preventScroll: true }); } catch (_) {}
+  });
+}
+
 function resetViewportZoom() {
   const vp = document.querySelector('meta[name="viewport"]'); if (!vp) return;
   const orig = vp.getAttribute("content") || "width=device-width, initial-scale=1.0";
@@ -248,8 +282,8 @@ async function markChange() {
   await putItem("meta", { id: "settings", ...state.meta });
 }
 
-/* ★ Firestore 1MB上限対策：写真6枚＋場内マップでも確実に入る軽量圧縮 */
-function compressImage(file, maxEdge = 640, quality = 0.52) {
+/* ★ Firestore 1MB上限対策：写真6枚＋場内マップ1枚でも確実に収まる自動圧縮 */
+function compressImage(file, maxEdge = 520, quality = 0.48) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -260,7 +294,13 @@ function compressImage(file, maxEdge = 640, quality = 0.52) {
         canvas.width = Math.max(1, Math.round(img.width * scale));
         canvas.height = Math.max(1, Math.round(img.height * scale));
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
+        let q = quality;
+        let dataUrl = canvas.toDataURL("image/jpeg", q);
+        while (dataUrl.length > 130000 && q > 0.25) {
+          q -= 0.08;
+          dataUrl = canvas.toDataURL("image/jpeg", q);
+        }
+        resolve(dataUrl);
       };
       img.onerror = reject;
       img.src = reader.result;
@@ -270,21 +310,31 @@ function compressImage(file, maxEdge = 640, quality = 0.52) {
   });
 }
 
-/* --- 写真拡大ライトボックス（スワイプ対応） --- */
+/* --- ★ 写真拡大ライトボックス（写真だけの2本指ピンチズーム＋ドラッグ移動＋スワイプ切替） --- */
 function openLightbox(srcOrList, options = {}) {
   document.querySelectorAll(".lightbox-dialog").forEach((el) => { try { el.close(); } catch (_) {} el.remove(); });
   const list = Array.isArray(srcOrList) ? srcOrList.filter(Boolean) : (srcOrList ? [srcOrList] : []);
   let currentIndex = Math.max(0, Math.min(Number(options.startIndex || 0), Math.max(0, list.length - 1)));
-  const dlg = document.createElement("dialog"); dlg.className = "lightbox-dialog";
-  const close = () => { try { dlg.close(); } catch (_) {} dlg.remove(); resetViewportZoom(); };
+  const dlg = document.createElement("dialog");
+  dlg.className = "lightbox-dialog";
+  dlg.style.touchAction = "none";
+  const close = () => {
+    try { dlg.close(); } catch (_) {}
+    dlg.remove();
+    resetViewportZoom();
+  };
 
   const renderSlide = () => {
-    const currentSrc = list[currentIndex] || ""; const hasMulti = list.length > 1;
+    const currentSrc = list[currentIndex] || "";
+    const hasMulti = list.length > 1;
+    let scale = 1, tx = 0, ty = 0;
+
     dlg.innerHTML = `
       ${hasMulti ? `<div style="color:#fff;font-size:0.9rem;font-weight:700;opacity:0.9;">${currentIndex + 1} / ${list.length}</div>` : ""}
-      <div style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-width:96vw;">
+      <div style="color:#fff;font-size:0.75rem;opacity:0.75;margin-bottom:4px;">2本指で拡大・縮小できます</div>
+      <div id="lbStage" style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-width:96vw;height:70vh;overflow:hidden;touch-action:none;">
         ${hasMulti ? `<button type="button" id="lbPrevBtn" style="position:absolute;left:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">‹</button>` : ""}
-        ${currentSrc ? `<img id="lbMainImg" src="${currentSrc}" alt="拡大写真">` : `<div class="cover-placeholder" style="color:#fff;">写真は未設定です</div>`}
+        ${currentSrc ? `<img id="lbMainImg" src="${currentSrc}" alt="拡大写真" style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;transition:transform 0.05s linear;touch-action:none;user-select:none;-webkit-user-select:none;">` : `<div class="cover-placeholder" style="color:#fff;">写真は未設定です</div>`}
         ${hasMulti ? `<button type="button" id="lbNextBtn" style="position:absolute;right:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">›</button>` : ""}
       </div>
       <div class="lightbox-actions">
@@ -297,17 +347,66 @@ function openLightbox(srcOrList, options = {}) {
     const prevBtn = dlg.querySelector("#lbPrevBtn"); const nextBtn = dlg.querySelector("#lbNextBtn");
     if (prevBtn) prevBtn.onclick = (e) => { e.stopPropagation(); currentIndex = (currentIndex - 1 + list.length) % list.length; renderSlide(); };
     if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); currentIndex = (currentIndex + 1) % list.length; renderSlide(); };
+
     const mainImg = dlg.querySelector("#lbMainImg");
-    if (mainImg) {
-      let startX = 0, startY = 0;
-      mainImg.addEventListener("touchstart", (e) => { startX = e.changedTouches[0].clientX; startY = e.changedTouches[0].clientY; }, { passive: true });
-      mainImg.addEventListener("touchend", (e) => {
-        if (!hasMulti) return;
-        const dx = e.changedTouches[0].clientX - startX; const dy = e.changedTouches[0].clientY - startY;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { currentIndex = dx < 0 ? (currentIndex + 1) % list.length : (currentIndex - 1 + list.length) % list.length; renderSlide(); }
+    const stage = dlg.querySelector("#lbStage");
+    if (mainImg && stage) {
+      const applyTransform = () => {
+        mainImg.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+      };
+      let startDist = 0, startScale = 1;
+      let startX = 0, startY = 0, startTx = 0, startTy = 0;
+      let isPinching = false, swipeStartX = 0, swipeStartY = 0;
+
+      const getDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      stage.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+          isPinching = true;
+          startDist = getDist(e.touches[0], e.touches[1]);
+          startScale = scale;
+        } else if (e.touches.length === 1) {
+          isPinching = false;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          swipeStartX = startX;
+          swipeStartY = startY;
+          startTx = tx;
+          startTy = ty;
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          isPinching = true;
+          const dist = getDist(e.touches[0], e.touches[1]);
+          if (startDist > 0) {
+            scale = Math.max(1, Math.min(4, startScale * (dist / startDist)));
+            if (scale === 1) { tx = 0; ty = 0; }
+            applyTransform();
+          }
+        } else if (e.touches.length === 1 && scale > 1 && !isPinching) {
+          e.preventDefault();
+          tx = startTx + (e.touches[0].clientX - startX);
+          ty = startTy + (e.touches[0].clientY - startY);
+          applyTransform();
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchend", (e) => {
+        if (e.touches.length === 0 && !isPinching && scale === 1 && hasMulti) {
+          const dx = e.changedTouches[0].clientX - swipeStartX;
+          const dy = e.changedTouches[0].clientY - swipeStartY;
+          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+            currentIndex = dx < 0 ? (currentIndex + 1) % list.length : (currentIndex - 1 + list.length) % list.length;
+            renderSlide();
+          }
+        }
+        if (e.touches.length < 2) isPinching = false;
       }, { passive: true });
-      mainImg.onclick = (e) => { e.stopPropagation(); close(); };
     }
+
     if (options.onReplace) {
       dlg.querySelector("#lbReplaceInput").onchange = async (e) => {
         const file = e.target.files?.[0]; if (!file) return;
@@ -334,7 +433,7 @@ function renderCoverBanner() {
   banner.className = "cover-box"; banner.classList.remove("hidden");
   banner.innerHTML = state.meta.coverPhoto ? `<img src="${state.meta.coverPhoto}" alt="カバー写真">` : `<div class="cover-placeholder">⛺ タップしてお気に入りのキャンプ写真をカバーに設定</div>`;
   banner.onclick = () => openLightbox(state.meta.coverPhoto, {
-    onReplace: async (file) => { state.meta.coverPhoto = await compressImage(file, 960, 0.65); await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); },
+    onReplace: async (file) => { state.meta.coverPhoto = await compressImage(file, 720, 0.55); await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); },
     onDelete: async () => { state.meta.coverPhoto = ""; await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); }
   });
 }
@@ -351,13 +450,29 @@ function setupBottomNav() {
 /* --- データ正規化 & Firebase同期 --- */
 function normalizeCamp(c) {
   const facIds = getCampFacilityIds(c);
-  return { ...c, weatherCheckUrl: c.weatherCheckUrl || "", weatherUrl: c.weatherUrl || "", shower: Boolean(c.shower || facIds.includes("shower")), isWish: Boolean(c.isWish), facilities: facIds };
+  return {
+    ...c,
+    payment: c.payment || "",
+    groundType: c.groundType || "",
+    weatherCheckUrl: c.weatherCheckUrl || "",
+    weatherUrl: c.weatherUrl || "",
+    shower: Boolean(c.shower || facIds.includes("shower")),
+    isWish: Boolean(c.isWish),
+    facilities: facIds
+  };
 }
 function normalizePlan(p) {
   return {
-    ...p, familyMemo: p.familyMemo ?? p.memo ?? "", lunchLabel: p.lunchLabel || "", lunchUrl: p.lunchUrl || "",
-    extraUrl: p.extraUrl || "", meals: (p.meals && typeof p.meals === "object") ? p.meals : {},
-    selectedGears: Array.isArray(p.selectedGears) ? p.selectedGears : [], manualOverrides: p.manualOverrides || {}
+    ...p,
+    familyMemo: p.familyMemo ?? p.memo ?? "",
+    lunchLabel: p.lunchLabel || "",
+    lunchUrl: p.lunchUrl || "",
+    extraUrl: p.extraUrl || "",
+    priceEstimate: p.priceEstimate ?? "",
+    addPower: Boolean(p.addPower),
+    meals: (p.meals && typeof p.meals === "object") ? p.meals : {},
+    selectedGears: Array.isArray(p.selectedGears) ? p.selectedGears : [],
+    manualOverrides: p.manualOverrides || {}
   };
 }
 function isTypingInForm() { const ae = document.activeElement; return ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName); }
@@ -443,6 +558,7 @@ async function init() {
       power: Boolean(c0?.power), winterOpen: Boolean(c0?.winterOpen), memo: "", familyMemo: "",
       breakfast: "home", bakeryMin: 0, lunch: "none", lunchLabel: "", lunchUrl: "", lunchMin: 0,
       extraLabel: "", extraUrl: "", extraMin: 0, driveToCampMin: c0?.driveMinutes || 45,
+      priceEstimate: c0?.feeEstimate || "", addPower: false,
       meals: {}, selectedGears: [], manualOverrides: {}
     });
     await putLocal("plans", p); state.plans = [p];
@@ -473,12 +589,13 @@ function computeSchedule(plan) {
   const lunch = plan.lunch === "none" ? 0 : Number(plan.lunchMin ?? state.meta.shopMin ?? 15);
   const extra = Number(plan.extraMin || 0);
   const rest = Number(state.meta.restMin || 15);
-  const autoDepart = checkInMin - drive - bakery - lunch - extra - rest;
+  const totalRouteMin = drive + bakery + lunch + extra;
+  const autoDepart = checkInMin - totalRouteMin - rest;
   const ov = plan.manualOverrides || {};
   const depart = ov.depart || toStr(autoDepart);
   const limitDepart = toStr(checkInMin - drive);
-  const etaArrive = toStr(toMin(depart) + bakery + lunch + extra + drive);
-  return { depart, limitDepart, etaArrive, isLate: toMin(depart) > toMin(limitDepart), isManual: Boolean(ov.depart), bakery, lunch, extra };
+  const etaArrive = toStr(toMin(depart) + totalRouteMin);
+  return { depart, limitDepart, etaArrive, isLate: toMin(depart) > toMin(limitDepart), isManual: Boolean(ov.depart), bakery, lunch, extra, drive, totalRouteMin };
 }
 function render() {
   const root = document.getElementById("viewRoot"); if (!root) return;
@@ -519,7 +636,18 @@ function renderHome(root) {
   const gmapUrl = buildGoogleMapsRouteUrl(`${campName} ${area}`, getPlanWaypoints(plan));
   const yahooWeatherUrl = camp?.weatherUrl || buildYahooWeatherUrl(area || campName);
   const favs = state.camps.filter((c) => !c.isExcluded && c.isFavorite);
-  const equipIcons = [plan?.onsen && plan.onsen !== "なし" ? `♨️(${plan.onsen})` : "", plan?.power ? "🔌電源" : "", plan?.winterOpen ? "❄️冬営業" : ""].filter(Boolean).join(" / ") || "設備未設定";
+  const facIds = camp ? getCampFacilityIds(camp) : [];
+  const facIconsOnly = [
+    ...facIds.map((id) => FACILITY_OPTIONS.find((o) => o.id === id)?.icon || ""),
+    camp?.carEntry ? "🚗" : "",
+    camp?.winterOpen ? "❄️" : ""
+  ].filter(Boolean).join(" ");
+
+  const basePrice = Number(plan?.priceEstimate !== "" && plan?.priceEstimate !== undefined ? plan.priceEstimate : (camp?.feeEstimate || 0));
+  const powerAddYen = (plan?.addPower && camp) ? parseYenNumber(camp.powerFee) : 0;
+  const totalPrice = basePrice + powerAddYen;
+  const countdown = plan ? formatCountdown(plan.date) : "";
+
   const selectedGears = Array.isArray(plan?.selectedGears) ? plan.selectedGears : [];
   const remainGears = selectedGears.filter((g) => !g.checked).length;
   const planShopping = state.lists.filter((l) => l.planId === plan?.id && l.kind === "shopping");
@@ -531,24 +659,32 @@ function renderHome(root) {
     <div class="card" style="border-left:5px solid #2d5a43;">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;">
         <h2 style="margin:0;">⛺ 次回のキャンプ予定</h2>
-        ${plan ? `<span class="badge badge-green">${esc(formatStayRange(plan.date, plan.nights || 1))}</span>` : ""}
+        ${plan ? `<span class="badge badge-green">${esc(countdown)}</span>` : ""}
       </div>
       ${plan ? `
-        <p style="margin:6px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
+        <div class="muted" style="margin-bottom:4px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
+        <p style="margin:4px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
         <div class="weather-box">
           <div class="row" style="justify-content:space-between;margin-bottom:4px;">
             <div class="weather-title" style="margin:0;">🌤 現地の天気予報（5日間目安）</div>
-            <a href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;">Yahoo!天気で10日間見る ↗</a>
+            <a href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;">Yahoo!天気 ↗</a>
           </div>
           <div class="weather-body" id="homeWeather">読み込み中…</div>
         </div>
         <div class="highlight-box">
-          <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div>
+          <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div>
           <div class="${sch.isLate ? "limit-warn" : "muted"}">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
+          <div class="schedule-row" style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(0,0,0,0.12);font-size:0.92rem;">
+            <span>ルート目安（合計）</span>
+            <strong>約${sch.totalRouteMin}分</strong>
+          </div>
+          <div class="muted" style="font-size:0.8rem;">移動${sch.drive}分 / 朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}</div>
         </div>
         <div class="detail-list">
-          <div class="detail-row"><span class="detail-key">ルート目安</span><span class="detail-val">約${plan.driveToCampMin || 90}分（朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}）</span></div>
-          <div class="detail-row"><span class="detail-key">設備</span><span class="detail-val">${esc(equipIcons)}</span></div>
+          <div class="detail-row"><span class="detail-key">IN / OUT</span><span class="detail-val"><strong>${esc(plan.checkIn || "13:00")} / ${esc(plan.checkOut || "11:00")}</strong></span></div>
+          <div class="detail-row"><span class="detail-key">トータル料金</span><span class="detail-val"><strong>¥${totalPrice.toLocaleString()}</strong>${plan.addPower ? `（電源含）` : ""}</span></div>
+          <div class="detail-row"><span class="detail-key">支払い</span><span class="detail-val">${esc(camp?.payment || "要確認")}</span></div>
+          <div class="detail-row"><span class="detail-key">設備</span><span class="detail-val" style="font-size:1.1rem;letter-spacing:2px;">${facIconsOnly || "—"}</span></div>
           <div class="detail-row"><span class="detail-key">キャンセル料</span><span class="detail-val" style="white-space:pre-wrap;">${esc(plan.cancelPolicy || "要確認")}</span></div>
         </div>
         ${filledMeals.length ? `<div class="memo-box" style="margin-top:8px;"><div class="memo-box-title">🍳 キャンプ飯メモ</div>${filledMeals.map((m) => `<div class="schedule-row" style="font-size:0.9rem;"><span class="muted">${esc(m.label)}</span><strong>${esc(m.val)}</strong></div>`).join("")}</div>` : ""}
@@ -583,8 +719,7 @@ function openHomeGearChecklistModal(plan) {
     ${done.length ? `<details style="margin-top:10px;"><summary class="muted" style="cursor:pointer;">チェック済み（${done.length}点）</summary>${done.map((g) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" data-home-gchk="${esc(g.gearId)}" checked><span class="checked-text">${esc(g.name)}</span></label></div>`).join("")}</details>` : ""}
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeHomeGchkBtn">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   document.getElementById("closeHomeGchkBtn").onclick = () => { dlg.close(); render(); };
   document.getElementById("openSelectGearFromHome").onclick = () => openPlanGearSelectModal(plan);
   box.querySelectorAll("[data-home-gchk]").forEach((cb) => {
@@ -606,8 +741,7 @@ function openPlanGearSelectModal(plan) {
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm" id="savePlanGearsBtn">保存する</button><button type="button" class="btn btn-sm btn-outline" id="cancelPlanGearsBtn">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   document.getElementById("cancelPlanGearsBtn").onclick = () => dlg.close();
   document.getElementById("savePlanGearsBtn").onclick = async () => {
     const prevMap = new Map((plan.selectedGears || []).map((g) => [g.gearId, Boolean(g.checked)]));
@@ -631,8 +765,7 @@ function openPlanShoppingModal(plan) {
     ${done.length ? `<details style="margin-top:10px;"><summary class="muted" style="cursor:pointer;">購入済み（${done.length}点）</summary>${done.map((r) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" data-mshop-chk="${r.id}" checked><span class="checked-text">${esc(r.name)}</span></label><button type="button" class="btn btn-sm btn-outline" data-mshop-del="${r.id}">削除</button></div>`).join("")}</details>` : ""}
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeModalShopBtn">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   const addBatch = async (rawText) => {
     const names = splitVoiceItems(rawText); if (!names.length) return;
     for (const name of names) {
@@ -678,6 +811,7 @@ function getFilteredCamps() {
     if (f.power && !c.power) return false;
     if (f.onsenOnly && (!c.onsen || c.onsen === "なし")) return false;
     if (f.shower && !c.shower && !facIds.includes("shower")) return false;
+    if (f.playground && !c.playground && !facIds.includes("playground")) return false;
     if (f.winter && !c.winterOpen) return false;
     if (f.q && !`${c.name} ${c.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
@@ -694,7 +828,14 @@ function renderCampCardsOnly() {
     const photos = getCampPhotos(c);
     const facIds = getCampFacilityIds(c);
     const facilityChips = facIds.map((id) => { const opt = FACILITY_OPTIONS.find((o) => o.id === id); return opt ? `<span class="fac-chip ok">${opt.icon} ${opt.label}</span>` : ""; }).join("");
-    const chips = [facilityChips, `<span class="fac-chip ${c.toiletLevel === 3 ? "ok" : ""}">🚻 ${toiletLabel(c.toiletLevel)}</span>`, c.carEntry ? `<span class="fac-chip">🚗 乗入可</span>` : "", c.winterOpen ? `<span class="fac-chip">❄️ 冬営業</span>` : ""].filter(Boolean).join("");
+    const chips = [
+      facilityChips,
+      `<span class="fac-chip ${c.toiletLevel === 3 ? "ok" : ""}">🚻 ${toiletLabel(c.toiletLevel)}</span>`,
+      c.carEntry ? `<span class="fac-chip">🚗 乗入可</span>` : "",
+      c.winterOpen ? `<span class="fac-chip">❄️ 冬営業</span>` : "",
+      c.groundType ? `<span class="fac-chip">🏕 ${esc(c.groundType)}</span>` : "",
+      c.payment && c.payment !== "要確認" ? `<span class="fac-chip">💴 ${esc(c.payment)}</span>` : ""
+    ].filter(Boolean).join("");
     return `
       <div class="card card-tap" data-open-camp="${c.id}">
         <div class="photo-carousel">${photos.map((src, idx) => `<img src="${src}" class="list-photo-zoom" data-camp-id="${c.id}" data-photo-idx="${idx}" alt="${esc(c.name)}">`).join("")}</div>
@@ -704,7 +845,7 @@ function renderCampCardsOnly() {
         </div>
         <div class="row" style="margin-top:6px;"><span class="badge">IN ${esc(c.checkIn || "13:00")} / OUT ${esc(c.checkOut || "11:00")}</span></div>
         <div class="icon-row">${chips}</div>
-        <div class="price-line">概算：¥${Number(c.feeEstimate || 0).toLocaleString()}（電源 ${esc(c.powerFee || "要確認")}）</div>
+        <div class="price-line">サイト料金：¥${Number(c.feeEstimate || 0).toLocaleString()}（電源 ${esc(c.powerFee || "要確認")}）</div>
       </div>
     `;
   }).join("");
@@ -727,6 +868,7 @@ function renderCamps(root) {
         <label class="row" style="margin:0;"><input type="checkbox" id="fPower" ${f.power ? "checked" : ""}>🔌電源</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fOnsen" ${f.onsenOnly ? "checked" : ""}>♨️温泉</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fShower" ${f.shower ? "checked" : ""}>🚿シャワー</label>
+        <label class="row" style="margin:0;"><input type="checkbox" id="fPlayground" ${f.playground ? "checked" : ""}>🛝遊具</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fWinter" ${f.winter ? "checked" : ""}>❄️冬営業</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fExcl" ${f.showExcluded ? "checked" : ""}>非表示も表示</label>
       </div>
@@ -744,7 +886,7 @@ function renderCamps(root) {
     });
   }
   document.getElementById("campQ").oninput = (e) => { f.q = e.target.value; renderCampCardsOnly(); };
-  [["fFav","onlyFav"],["fWish","wish"],["fPower","power"],["fOnsen","onsenOnly"],["fShower","shower"],["fWinter","winter"],["fExcl","showExcluded"]].forEach(([id, key]) => {
+  [["fFav","onlyFav"],["fWish","wish"],["fPower","power"],["fOnsen","onsenOnly"],["fShower","shower"],["fPlayground","playground"],["fWinter","winter"],["fExcl","showExcluded"]].forEach(([id, key]) => {
     document.getElementById(id).onchange = (e) => { f[key] = e.target.checked; renderCamps(root); };
   });
   document.getElementById("addCampBtn").onclick = () => openCampEditModal(null);
@@ -762,13 +904,18 @@ function openCampDetailModal(campId) {
       <button type="button" id="wishCampBtn" aria-label="行ってみたい切替" style="background:none;border:none;font-size:1.5rem;line-height:1;cursor:pointer;padding:2px 6px;opacity:${c.isWish ? "1" : "0.28"};">📌</button>
       <button type="button" id="favCampBtn" aria-label="お気に入り切替" style="background:none;border:none;font-size:1.7rem;line-height:1;cursor:pointer;padding:2px 6px;color:${c.isFavorite ? "#eab308" : "#9ca3af"};">${c.isFavorite ? "★" : "☆"}</button>
     </div>
-    <p class="muted">${esc(c.area || "")} / 概算 ¥${Number(c.feeEstimate || 0).toLocaleString()}（電源 ${esc(c.powerFee || "要確認")}）</p>
+    <p class="muted" style="margin:0 0 8px;">${esc(c.area || "")}</p>
     <div class="facility-badges" style="margin-bottom:8px;">
       ${facIds.map((id) => { const opt = FACILITY_OPTIONS.find((o) => o.id === id); return opt ? `<span class="facility-badge">${opt.icon} ${opt.label}</span>` : ""; }).join("")}
+      ${c.carEntry ? `<span class="facility-badge">🚗 車乗入</span>` : ""}
+      ${c.winterOpen ? `<span class="facility-badge">❄️ 冬営業</span>` : ""}
     </div>
     <div class="highlight-box">
       <div class="schedule-row"><span>チェックイン / アウト</span><strong>${esc(c.checkIn || "13:00")} / ${esc(c.checkOut || "11:00")}</strong></div>
+      <div class="schedule-row"><span>サイト料金（電源）</span><strong>¥${Number(c.feeEstimate || 0).toLocaleString()}（${esc(c.powerFee || "要確認")}）</strong></div>
+      <div class="schedule-row"><span>支払い</span><strong>${esc(c.payment || "要確認")}</strong></div>
       <div class="schedule-row"><span>所要時間目安</span><strong>約${c.driveMinutes}分</strong></div>
+      <div class="schedule-row"><span>サイト地面</span><strong>${esc(c.groundType || "未登録")}</strong></div>
       <div class="schedule-row"><span>トイレ清潔度</span><strong>${toiletLabel(c.toiletLevel)}</strong></div>
       <div class="schedule-row" style="align-items:flex-start;"><span>キャンセル料</span><strong style="white-space:pre-wrap;text-align:right;">${esc(c.cancelPolicy || "要確認")}</strong></div>
     </div>
@@ -788,7 +935,8 @@ function openCampDetailModal(campId) {
       <a class="btn btn-sm btn-outline" href="${esc(yahooWeatherUrl)}" target="_blank" rel="noopener">Yahoo!天気 ↗</a>
       <a class="btn btn-sm btn-outline" href="${gmapUrl}" target="_blank" rel="noopener">Googleマップ経路（自宅出発）</a>
     </div>
-    <div class="row" style="margin-top:12px;">
+    <p class="muted" style="font-size:0.78rem;margin:10px 0 0;text-align:right;">最終更新日：${esc(c.checkedAt || "未記録")}</p>
+    <div class="row" style="margin-top:10px;">
       <button type="button" class="btn" id="useForPlanBtn">🗓️ 計画する</button>
       <button type="button" class="btn btn-outline btn-sm" id="editCampBtn">編集</button>
       <button type="button" class="btn btn-secondary btn-sm" id="exclCampBtn">${c.isExcluded ? "再表示" : "非表示"}</button>
@@ -796,8 +944,7 @@ function openCampDetailModal(campId) {
       <button type="button" class="btn btn-outline btn-sm" id="closeDlgBtn">閉じる</button>
     </div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
 
   const getLatestCamp = () => state.camps.find((x) => x.id === campId) || c;
 
@@ -807,7 +954,7 @@ function openCampDetailModal(campId) {
       openLightbox(target.photos, {
         startIndex: Number(img.dataset.photoIdx),
         onReplace: async (file, activeIdx) => {
-          target.photos[activeIdx] = await compressImage(file, 640, 0.52);
+          target.photos[activeIdx] = await compressImage(file, 520, 0.48);
           await putItem("camps", target); await markChange(); openCampDetailModal(campId);
         },
         onDelete: async (activeIdx) => {
@@ -823,7 +970,7 @@ function openCampDetailModal(campId) {
     const current = Array.isArray(target.photos) ? [...target.photos] : [];
     for (const f of files) {
       if (current.length >= 6) break;
-      current.push(await compressImage(f, 640, 0.52));
+      current.push(await compressImage(f, 520, 0.48));
     }
     const updated = { ...target, photos: current.slice(0, 6) };
     const idx = state.camps.findIndex((x) => x.id === campId);
@@ -833,7 +980,7 @@ function openCampDetailModal(campId) {
   box.querySelector("#siteMapInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     try {
-      const dataUrl = await compressImage(file, 720, 0.55);
+      const dataUrl = await compressImage(file, 640, 0.5);
       const target = getLatestCamp();
       const updated = { ...target, siteMapPhoto: dataUrl };
       const idx = state.camps.findIndex((x) => x.id === campId);
@@ -849,7 +996,7 @@ function openCampDetailModal(campId) {
       const target = getLatestCamp();
       openLightbox(target.siteMapPhoto, {
         onReplace: async (file) => {
-          const dataUrl = await compressImage(file, 720, 0.55);
+          const dataUrl = await compressImage(file, 640, 0.5);
           const updated = { ...target, siteMapPhoto: dataUrl };
           const idx = state.camps.findIndex((x) => x.id === campId); if (idx >= 0) state.camps[idx] = updated;
           await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
@@ -891,7 +1038,6 @@ function openCampDetailModal(campId) {
     await delItem("camps", target.id); state.camps = state.camps.filter((x) => x.id !== target.id);
     await markChange(); dlg.close(); render();
   };
-  /* ★ 「計画する」押下で毎回デフォルト状態にリセット */
   box.querySelector("#useForPlanBtn").onclick = async () => {
     const target = getLatestCamp();
     const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
@@ -902,6 +1048,8 @@ function openCampDetailModal(campId) {
         cancelPolicy: target.cancelPolicy || "要確認", onsen: target.onsen || "なし",
         power: Boolean(target.power), winterOpen: Boolean(target.winterOpen),
         driveToCampMin: Number(target.driveMinutes || 90),
+        priceEstimate: target.feeEstimate ?? "",
+        addPower: false,
         breakfast: "home", bakeryMin: 0,
         lunch: "none", lunchMin: 0, lunchLabel: "", lunchUrl: "",
         extraLabel: "", extraUrl: "", extraMin: 0,
@@ -922,32 +1070,39 @@ function openCampEditModal(existing = null) {
     <div class="form-stack">
       <label>名称<input id="mName" value="${esc(c.name || "")}"></label>
       <label>エリア・住所<input id="mArea" value="${esc(c.area || "広島県/岡山県")}"></label>
+      <label>車目安（分）<input id="mDrive" type="number" value="${c.driveMinutes ?? 90}"></label>
       <div class="grid-2">
-        <label>車目安（分）<input id="mDrive" type="number" value="${c.driveMinutes ?? 90}"></label>
-        <label>概算料金（円）<input id="mFee" type="number" value="${c.feeEstimate ?? 7000}"></label>
+        <label>サイト料金（円）<input id="mFee" type="number" value="${c.feeEstimate ?? 7000}"></label>
+        <label>電源追加料金<input id="mPowerFee" value="${esc(c.powerFee || "要確認")}" placeholder="例：+¥1,000"></label>
+      </div>
+      <label>支払い<input id="mPayment" value="${esc(c.payment || "")}" placeholder="例：現金のみ / カード・PayPay可"></label>
+      <div class="grid-2">
         <label>チェックイン<input id="mIn" type="time" value="${esc(c.checkIn || "13:00")}"></label>
         <label>チェックアウト<input id="mOut" type="time" value="${esc(c.checkOut || "11:00")}"></label>
-        <label>電源追加料金<input id="mPowerFee" value="${esc(c.powerFee || "要確認")}"></label>
+      </div>
+      <div style="margin:2px 0;">
+        <div class="muted" style="font-size:0.85rem;margin-bottom:4px;">設備</div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;">
+          ${FACILITY_OPTIONS.map((opt) => `<label class="row" style="margin:0;"><input type="checkbox" class="mFac" value="${opt.id}" ${currentFac.has(opt.id) ? "checked" : ""}>${opt.icon} ${opt.label}</label>`).join("")}
+          <label class="row" style="margin:0;"><input type="checkbox" id="mCar" ${c.carEntry !== false ? "checked" : ""}>🚗乗入</label>
+          <label class="row" style="margin:0;"><input type="checkbox" id="mWinter" ${c.winterOpen ? "checked" : ""}>❄️冬営業</label>
+        </div>
+      </div>
+      <label>サイト地面<input id="mGround" value="${esc(c.groundType || "")}" placeholder="例：芝 / 土 / 砂利 / ウッドデッキ"></label>
+      <div class="grid-2">
         <label>トイレ清潔度<select id="mToilet"><option value="3" ${(c.toiletLevel ?? 3) === 3 ? "selected" : ""}>綺麗</option><option value="2" ${c.toiletLevel === 2 ? "selected" : ""}>普通</option><option value="1" ${c.toiletLevel === 1 ? "selected" : ""}>△</option></select></label>
         <label>温泉区分<select id="mOnsen"><option ${c.onsen === "近隣" ? "selected" : ""}>近隣</option><option ${c.onsen === "場内" ? "selected" : ""}>場内</option><option ${c.onsen === "なし" ? "selected" : ""}>なし</option></select></label>
-        <label>確認日<input id="mDate" type="date" value="${esc(c.checkedAt || new Date().toISOString().slice(0,10))}"></label>
       </div>
       <label>キャンセル料<textarea id="mCancelPolicy" placeholder="例：\n7日前〜：30%\n前日：50%\n当日：100%">${esc(c.cancelPolicy || "")}</textarea></label>
       <label>公式サイトURL<input id="mOfficial" value="${esc(c.officialUrl || "")}"></label>
       <label>なっぷURL<input id="mNap" value="${esc(c.napUrl || "")}"></label>
       <label>キャンプ様子見URL<input id="mWeatherCheckUrl" type="url" value="${esc(c.weatherCheckUrl || "")}" placeholder="気象チェックサイトなどのURL"></label>
       <label>Yahoo!天気URL（任意・手動上書き）<input id="mWeatherUrl" type="url" value="${esc(c.weatherUrl || "")}" placeholder="空欄なら住所から自動検索"></label>
-      <div class="row" style="flex-wrap:wrap;">
-        ${FACILITY_OPTIONS.map((opt) => `<label class="row" style="margin:0;"><input type="checkbox" class="mFac" value="${opt.id}" ${currentFac.has(opt.id) ? "checked" : ""}>${opt.icon} ${opt.label}</label>`).join("")}
-        <label class="row" style="margin:0;"><input type="checkbox" id="mCar" ${c.carEntry !== false ? "checked" : ""}>🚗乗入</label>
-        <label class="row" style="margin:0;"><input type="checkbox" id="mWinter" ${c.winterOpen ? "checked" : ""}>❄️冬営業</label>
-      </div>
       <label>我が家メモ<textarea id="mMemo">${esc(c.memo || "")}</textarea></label>
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="mSave">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="mCancel">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   setTimeout(() => { if (document.activeElement) document.activeElement.blur(); }, 10);
 
   box.querySelector("#mCancel").onclick = () => { if (existing) openCampDetailModal(existing.id); else dlg.close(); };
@@ -958,19 +1113,42 @@ function openCampEditModal(existing = null) {
     const rawWeatherUrl = box.querySelector("#mWeatherUrl").value.trim();
     if (rawWeatherUrl && !/^https?:\/\//i.test(rawWeatherUrl)) { alert("Yahoo!天気URLは http:// または https:// から始まるURLを入力してください。"); return; }
     const selectedFac = Array.from(box.querySelectorAll(".mFac:checked")).map((el) => el.value);
+    const todayStr = new Date().toISOString().slice(0, 10);
     const payload = {
-      id: existing ? existing.id : uid("camp"), name, area: box.querySelector("#mArea").value.trim(),
-      lat: existing?.lat ?? 34.85, lng: existing?.lng ?? 133.35, driveMinutes: Number(box.querySelector("#mDrive").value || 90),
-      feeEstimate: Number(box.querySelector("#mFee").value || 0), powerFee: box.querySelector("#mPowerFee").value.trim() || "要確認",
-      toiletLevel: Number(box.querySelector("#mToilet").value || 2), checkIn: box.querySelector("#mIn").value || "13:00",
-      checkOut: box.querySelector("#mOut").value || "11:00", cancelPolicy: box.querySelector("#mCancelPolicy").value.trim() || "要確認",
-      onsen: box.querySelector("#mOnsen").value, officialUrl: box.querySelector("#mOfficial").value.trim(),
-      napUrl: box.querySelector("#mNap").value.trim(), weatherCheckUrl: rawWeatherCheckUrl, weatherUrl: rawWeatherUrl,
-      checkedAt: box.querySelector("#mDate").value,
-      hotWater: selectedFac.includes("hot_water"), shower: selectedFac.includes("shower"), power: selectedFac.includes("power"),
-      facilities: selectedFac, carEntry: box.querySelector("#mCar").checked, winterOpen: box.querySelector("#mWinter").checked,
-      siteMapPhoto: existing?.siteMapPhoto || "", photos: existing?.photos || [], memo: box.querySelector("#mMemo").value.trim(),
-      rating: existing?.rating ?? 3, isFavorite: existing?.isFavorite ?? false, isWish: existing?.isWish ?? false, isExcluded: existing?.isExcluded ?? false
+      id: existing ? existing.id : uid("camp"),
+      name,
+      area: box.querySelector("#mArea").value.trim(),
+      lat: existing?.lat ?? 34.85,
+      lng: existing?.lng ?? 133.35,
+      driveMinutes: Number(box.querySelector("#mDrive").value || 90),
+      feeEstimate: Number(box.querySelector("#mFee").value || 0),
+      powerFee: box.querySelector("#mPowerFee").value.trim() || "要確認",
+      payment: box.querySelector("#mPayment").value.trim() || "要確認",
+      checkIn: box.querySelector("#mIn").value || "13:00",
+      checkOut: box.querySelector("#mOut").value || "11:00",
+      hotWater: selectedFac.includes("hot_water"),
+      shower: selectedFac.includes("shower"),
+      power: selectedFac.includes("power"),
+      playground: selectedFac.includes("playground"),
+      facilities: selectedFac,
+      carEntry: box.querySelector("#mCar").checked,
+      winterOpen: box.querySelector("#mWinter").checked,
+      groundType: box.querySelector("#mGround").value.trim(),
+      toiletLevel: Number(box.querySelector("#mToilet").value || 2),
+      onsen: box.querySelector("#mOnsen").value,
+      cancelPolicy: box.querySelector("#mCancelPolicy").value.trim() || "要確認",
+      officialUrl: box.querySelector("#mOfficial").value.trim(),
+      napUrl: box.querySelector("#mNap").value.trim(),
+      weatherCheckUrl: rawWeatherCheckUrl,
+      weatherUrl: rawWeatherUrl,
+      checkedAt: todayStr,
+      siteMapPhoto: existing?.siteMapPhoto || "",
+      photos: existing?.photos || [],
+      memo: box.querySelector("#mMemo").value.trim(),
+      rating: existing?.rating ?? 3,
+      isFavorite: existing?.isFavorite ?? false,
+      isWish: existing?.isWish ?? false,
+      isExcluded: existing?.isExcluded ?? false
     };
     const idx = state.camps.findIndex((x) => x.id === payload.id);
     if (idx >= 0) state.camps[idx] = payload; else state.camps.push(payload);
@@ -988,16 +1166,25 @@ function renderTimeOptions(selected) {
 function renderPlan(root) {
   const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
   if (!plan) { root.innerHTML = `<div class="card"><p class="muted">計画がありません。</p></div>`; return; }
+  const camp = state.camps.find((c) => c.id === plan.campId);
   const sch = computeSchedule(plan);
   const selectedGears = Array.isArray(plan.selectedGears) ? plan.selectedGears : [];
   const planShopping = state.lists.filter((l) => l.planId === plan.id && l.kind === "shopping");
   const gmapUrl = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
+  const powerAddYen = camp ? parseYenNumber(camp.powerFee) : 0;
+  const calcTotal = () => Number(document.getElementById("pPrice")?.value || 0) + (document.getElementById("pAddPower")?.checked ? powerAddYen : 0);
+
   root.innerHTML = `
     <div class="card">
       <h2 style="margin-bottom:4px;">${esc(plan.campName || plan.title)}</h2>
       <div class="muted" style="margin-bottom:10px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
       <div class="form-stack">
         <div class="grid-2"><label>利用日<input id="pDate" type="date" value="${esc(plan.date)}"></label><label>泊数<input id="pNights" type="number" min="1" value="${plan.nights || 1}"></label></div>
+        <div class="grid-2" style="align-items:end;">
+          <label>概算料金（円）<input id="pPrice" type="number" value="${esc(plan.priceEstimate ?? camp?.feeEstimate ?? "")}" placeholder="例：6000"></label>
+          <label class="row" style="margin:0 0 8px;gap:6px;"><input type="checkbox" id="pAddPower" ${plan.addPower ? "checked" : ""}><span>🔌 電源追加（${esc(camp?.powerFee || "要確認")}）</span></label>
+        </div>
+        <div class="muted" id="pTotalPreview" style="margin-top:-4px;font-size:0.88rem;">トータル目安：<strong>¥${(Number(plan.priceEstimate || 0) + (plan.addPower ? powerAddYen : 0)).toLocaleString()}</strong></div>
         <div class="grid-2">
           <label>朝食<select id="pBreak"><option value="home" ${plan.breakfast === "home" ? "selected" : ""}>自宅（+0分）</option><option value="bakery" ${plan.breakfast === "bakery" ? "selected" : ""}>パン屋に寄る</option><option value="shop" ${plan.breakfast === "shop" ? "selected" : ""}>途中購入</option></select></label>
           <label>朝食の滞在時間<select id="pBreakMin" ${plan.breakfast === "home" ? "disabled" : ""}>${renderTimeOptions(plan.breakfast === "home" ? 0 : (plan.bakeryMin ?? 20))}</select></label>
@@ -1021,6 +1208,7 @@ function renderPlan(root) {
       <div class="highlight-box">
         <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time" id="schDepart">${sch.depart}</span></div>
         <div class="${sch.isLate ? "limit-warn" : "muted"}" id="schLimit">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
+        <div class="muted" style="margin-top:4px;font-size:0.85rem;" id="schRouteTotal">ルート目安（合計）：約${sch.totalRouteMin}分</div>
       </div>
       <div class="grid-2" style="margin:8px 0;align-items:end;"><label>出発時刻を直接指定（任意）<input type="time" id="ovDepart" value="${plan.manualOverrides?.depart || ""}"></label><button type="button" class="btn btn-outline btn-sm" id="resetOvBtn">自動計算に戻す</button></div>
       <div class="row" style="margin:10px 0;flex-wrap:wrap;gap:6px;">
@@ -1049,6 +1237,11 @@ function renderPlan(root) {
   const syncLive = () => {
     plan.date = document.getElementById("pDate").value;
     plan.nights = Math.max(1, Number(document.getElementById("pNights").value || 1));
+    plan.priceEstimate = document.getElementById("pPrice").value;
+    plan.addPower = document.getElementById("pAddPower").checked;
+    const tp = document.getElementById("pTotalPreview");
+    if (tp) tp.innerHTML = `トータル目安：<strong>¥${calcTotal().toLocaleString()}</strong>`;
+
     const breakEl = document.getElementById("pBreak"); const breakMinEl = document.getElementById("pBreakMin");
     const lunchEl = document.getElementById("pLunch"); const lunchMinEl = document.getElementById("pLunchMin");
     plan.breakfast = breakEl.value;
@@ -1067,11 +1260,13 @@ function renderPlan(root) {
     const next = computeSchedule(plan);
     document.getElementById("schDepart").textContent = next.depart;
     document.getElementById("schLimit").textContent = `最終出発リミット（直行）：${next.limitDepart} ${next.isLate ? "⚠ 間に合わない可能性あり" : ""}`;
+    const rt = document.getElementById("schRouteTotal");
+    if (rt) rt.textContent = `ルート目安（合計）：約${next.totalRouteMin}分`;
     const routeLink = document.getElementById("planRouteLink");
     if (routeLink) routeLink.href = buildGoogleMapsRouteUrl(`${plan.campName || plan.title} ${plan.area || ""}`, getPlanWaypoints(plan));
     scheduleAutoSave();
   };
-  ["pDate", "pNights", "pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "pFamilyMemo", "ovDepart"].forEach((id) => {
+  ["pDate", "pNights", "pPrice", "pAddPower", "pBreak", "pBreakMin", "pLunch", "pLunchMin", "pLunchLabel", "pLunchUrl", "pExtraLabel", "pExtraUrl", "pExtraMin", "pFamilyMemo", "ovDepart"].forEach((id) => {
     document.getElementById(id).addEventListener("change", syncLive);
     document.getElementById(id).addEventListener("input", syncLive);
   });
@@ -1121,7 +1316,7 @@ function renderLists(root) {
   root.querySelectorAll("[data-gear-photo-input]").forEach((inp) => inp.onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     const g = state.templates.find((x) => x.id === inp.dataset.gearPhotoInput); if (!g) return;
-    g.photoUrl = await compressImage(file, 640, 0.55); await putItem("templates", g); await markChange(); renderLists(root);
+    g.photoUrl = await compressImage(file, 520, 0.48); await putItem("templates", g); await markChange(); renderLists(root);
   });
   root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
     const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
@@ -1138,7 +1333,7 @@ function renderLists(root) {
  * ============================================================================ */
 function renderLogs(root) {
   root.innerHTML = `
-    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div><p class="muted" style="margin:6px 0 0;">サムネをタップで詳細、詳細内の写真タップで全画面拡大（左右スワイプで次・前の写真）。</p></div>
+    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div><p class="muted" style="margin:6px 0 0;">サムネをタップで詳細、詳細内の写真タップで全画面拡大（2本指でズーム・左右スワイプ切替）。</p></div>
     <div class="log-grid">
       ${state.logs.map((l) => `
         <div class="log-tile" data-open-log="${l.id}">
@@ -1159,8 +1354,7 @@ function openLogDetailModal(logId) {
     <div class="photo-grid">${(l.photos || []).map((src, i) => `<img src="${src}" class="zoomable-photo" data-photo-idx="${i}" alt="記録写真">`).join("")}</div>
     <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-danger" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   box.querySelectorAll(".zoomable-photo").forEach((img) => { img.onclick = (e) => { e.stopPropagation(); openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) }); }; });
   document.getElementById("closeLogBtn").onclick = () => dlg.close();
   document.getElementById("editLogBtn").onclick = () => openLogEditModal(l);
@@ -1180,12 +1374,11 @@ function openLogEditModal(existing = null) {
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="saveLogBtn">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="cancelLogBtn">閉じる</button></div>
   `;
-  if (!dlg.open) dlg.showModal();
-  scrollModalToTop();
+  showModalClean(dlg, box);
   document.getElementById("cancelLogBtn").onclick = () => { if (existing) openLogDetailModal(existing.id); else dlg.close(); };
   document.getElementById("saveLogBtn").onclick = async () => {
     const files = Array.from(document.getElementById("lPhotos").files || []);
-    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 640, 0.52));
+    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 520, 0.48));
     if (existing) {
       existing.date = document.getElementById("lDate").value; existing.campName = document.getElementById("lCamp").value.trim();
       existing.memo = document.getElementById("lMemo").value.trim(); existing.photos = [...(existing.photos || []), ...newPhotos];
