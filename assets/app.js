@@ -1,16 +1,15 @@
 /* ============================================================================
- * 我が家のキャンプナビ v3 - 完全版 (Firebase Realtime Sync対応)
+ * 我が家のキャンプナビ v3 - 完全仕上げ版 (Firebase Realtime Sync対応)
  * ----------------------------------------------------------------------------
- * [全修正・追加済み]
- * 1. タブ名変更：「ホーム」→「予定(📅)」、「持ち物」→「マイギア(🧰)」
- * 2. 「予定」画面はお気に入り・記録を外し、次回キャンプ専用ボードに統一
- * 3. カウントダウンを目立つ帯で上部に表示
- * 4. 天気はキャンプ日程のみ（気温・降水確率・最大風速）＋tenki.jpリンク
- * 5. 買い出しリスト・記録が2個登録される不具合を完全修正
- * 6. 「計画する」でギアは維持し、買い出しリストのみリセット
- * 7. 編集画面：トイレ「綺麗/普通/✕」、我が家メモをキャンセル料の下へ、tenki.jp URL欄
- * 8. 設定タブから不要な「準備時間」を削除
- * 9. たまの湯キャンプ場（20件目）の調査データを追加
+ * [全修正・改善済み]
+ * 1. 日本時間（ローカル日付）統一：26日→25日ズレ＆天気1日ズレを完全解消
+ * 2. 現地天気：前日＋キャンプ日程を表示（地面状況チェック用）＆風速を整数化
+ * 3. キャンセル料：左寄せの箱型で見やすく改善
+ * 4. 探す画面：地図180px＆写真未登録時は仮画像を出さずスクロール短縮
+ * 5. 計画画面：出発目安を強調＆「計画を保存」を横幅100%に
+ * 6. マイギア：消失防止マージ同期＆削除ボタンを枠線化（誤タップ防止）
+ * 7. 記録画面：説明文を削除＆拡大しても顔が潰れない高画質圧縮(1200px)
+ * 8. 設定画面：未使用のアプリタイトル・ロゴ画像欄を削除
  * ============================================================================ */
 
 const DB_NAME = "camp_nav_v3_p0_db";
@@ -93,8 +92,6 @@ const state = {
   db: null,
   camps: [], plans: [], templates: [], lists: [], logs: [],
   meta: {
-    appTitle: "我が家のキャンプナビ",
-    logoDataUrl: "",
     homeAddress: "",
     coverPhoto: "",
     bakeryStayMin: 20,
@@ -109,7 +106,13 @@ const state = {
   selectedPlanId: null
 };
 
-/* --- ユーティリティ関数 --- */
+/* --- ★ 日本時間（ローカルタイム）での日付生成ユーティリティ --- */
+function toLocalIsoDate(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 function uid(prefix = "id") { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 function esc(s = "") { return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 function normalizeGearName(name = "") { return String(name).replace(/\s*[（(]?\s*(全部一式|一式|\d+人分)\s*[）)]?/g, "").trim(); }
@@ -202,7 +205,7 @@ function buildTenkiCampUrl(customUrl = "") {
 }
 function formatStayRange(startDateStr, nights = 1) {
   const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-  const start = new Date(`${startDateStr || new Date().toISOString().slice(0, 10)}T00:00:00`);
+  const start = new Date(`${startDateStr || toLocalIsoDate()}T00:00:00`);
   const stayNights = Math.max(1, Number(nights || 1));
   const end = new Date(start); end.setDate(start.getDate() + stayNights);
   const fmt = (d) => `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[d.getDay()]}）`;
@@ -211,22 +214,13 @@ function formatStayRange(startDateStr, nights = 1) {
 function splitVoiceItems(text = "") {
   return text.replace(/[、,，・／/]/g, " ").replace(/\s*(と|とか|あと|それから|、)\s*/g, " ").replace(/と$/g, "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
 }
-function getCampPhotos(c) {
-  if (Array.isArray(c.photos) && c.photos.length) return c.photos.slice(0, 6);
-  const seed = encodeURIComponent(c.name || "camp");
-  const colors = ["2d5a43", "5c4332", "3a5e4a", "4a5b66", "6b4e3d", "3f4f42"];
-  const labels = [seed, "サイト雰囲気", "水回り・設備", "周辺・景色", "ファミリー向け", "その他"];
-  return colors.map((col, idx) =>
-    `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 320'%3E%3Crect width='600' height='320' fill='%23${col}'/%3E%3Ctext x='50%25' y='48%25' dominant-baseline='middle' text-anchor='middle' fill='%23fbf9f5' font-size='26' font-family='sans-serif'%3E${idx === 0 ? "%E2%9B%BA " : ""}${labels[idx]} (${idx + 1}/6)%3C/text%3E%3C/svg%3E`
-  );
-}
 function toiletLabel(level) {
   if (level === 3) return "綺麗";
   if (level === 1) return "✕";
   return "普通";
 }
 function weatherText(code) {
-  if (code === 0) return "☀️ 快晴"; if ([1, 2, 3].includes(code)) return "⛅ 晴れ/曇り"; if ([45, 48].includes(code)) return "🌫 霧";
+  if (code === 0) return "☀️ 快晴"; if ([1, 2, 3].includes(code)) return "⛅ 晴/曇"; if ([45, 48].includes(code)) return "🌫 霧";
   if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "🌧 雨"; if ([71, 73, 75, 85, 86].includes(code)) return "❄️ 雪";
   if ([95, 96, 99].includes(code)) return "⛈ 雷雨"; return "🌤 天気";
 }
@@ -290,8 +284,8 @@ async function markChange() {
   await putItem("meta", { id: "settings", ...state.meta });
 }
 
-/* ★ Firestore 1MB上限対策：写真6枚＋場内マップ1枚でも確実に収まる自動圧縮 */
-function compressImage(file, maxEdge = 520, quality = 0.48) {
+/* ★ 自動画像圧縮（記録写真は高画質、キャンプ場サムネは軽量） */
+function compressImage(file, maxEdge = 520, quality = 0.48, maxLen = 130000) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -304,7 +298,7 @@ function compressImage(file, maxEdge = 520, quality = 0.48) {
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         let q = quality;
         let dataUrl = canvas.toDataURL("image/jpeg", q);
-        while (dataUrl.length > 130000 && q > 0.25) {
+        while (dataUrl.length > maxLen && q > 0.3) {
           q -= 0.08;
           dataUrl = canvas.toDataURL("image/jpeg", q);
         }
@@ -318,7 +312,7 @@ function compressImage(file, maxEdge = 520, quality = 0.48) {
   });
 }
 
-/* --- 写真拡大ライトボックス（写真だけの2本指ピンチズーム＋ドラッグ移動＋スワイプ切替） --- */
+/* --- 写真拡大ライトボックス --- */
 function openLightbox(srcOrList, options = {}) {
   document.querySelectorAll(".lightbox-dialog").forEach((el) => { try { el.close(); } catch (_) {} el.remove(); });
   const list = Array.isArray(srcOrList) ? srcOrList.filter(Boolean) : (srcOrList ? [srcOrList] : []);
@@ -424,7 +418,7 @@ function renderCoverBanner() {
   banner.className = "cover-box"; banner.classList.remove("hidden");
   banner.innerHTML = state.meta.coverPhoto ? `<img src="${state.meta.coverPhoto}" alt="カバー写真">` : `<div class="cover-placeholder">⛺ タップしてお気に入りのキャンプ写真をカバーに設定</div>`;
   banner.onclick = () => openLightbox(state.meta.coverPhoto, {
-    onReplace: async (file) => { state.meta.coverPhoto = await compressImage(file, 720, 0.55); await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); },
+    onReplace: async (file) => { state.meta.coverPhoto = await compressImage(file, 720, 0.55, 180000); await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); },
     onDelete: async () => { state.meta.coverPhoto = ""; await putItem("meta", { id: "settings", ...state.meta }); renderCoverBanner(); }
   });
 }
@@ -495,9 +489,11 @@ function initFirebaseSync() {
     for (const d of state.plans) await putLocal("plans", d);
     if (!isTypingInForm()) render();
   });
+  /* ★ ギアが消えないマージ同期 */
   listen("templates", async (docs) => {
-    if (!docs.length) return;
-    state.templates = docs.map((t) => ({ ...t, name: normalizeGearName(t.name), qty: "", photoUrl: t.photoUrl || "" }));
+    const map = new Map(state.templates.map((t) => [t.id, t]));
+    docs.forEach((d) => map.set(d.id, { ...d, name: normalizeGearName(d.name), qty: "", photoUrl: d.photoUrl || "" }));
+    state.templates = Array.from(map.values());
     for (const d of state.templates) await putLocal("templates", d);
     if (!isTypingInForm()) render();
   });
@@ -548,7 +544,7 @@ async function init() {
     const c0 = state.camps[0];
     const p = normalizePlan({
       id: "plan-default", title: c0?.name || "次回ファミリーキャンプ", campId: c0?.id || "", campName: c0?.name || "未選択",
-      area: c0?.area || "", date: new Date().toISOString().slice(0, 10), nights: 1, checkIn: c0?.checkIn || "15:00",
+      area: c0?.area || "", date: toLocalIsoDate(), nights: 1, checkIn: c0?.checkIn || "15:00",
       checkOut: c0?.checkOut || "14:00", cancelPolicy: c0?.cancelPolicy || "要確認", onsen: c0?.onsen || "なし",
       power: Boolean(c0?.power), winterOpen: Boolean(c0?.winterOpen), memo: "", familyMemo: "",
       breakfast: "home", bakeryMin: 0, lunch: "none", lunchLabel: "", lunchUrl: "", lunchMin: 0,
@@ -602,19 +598,20 @@ function render() {
   if (state.tab === "settings") renderSettings(root);
 }
 
-/* ★ キャンプ日程のみ（最大16日先）の天気・気温・降水確率・最大風速を表示 */
+/* ★ 前日＋キャンプ日程（最大16日先）の天気・気温・降水確率・最大風速を表示 */
 async function loadCampDatesWeather(lat, lng, startDateStr, nights, targetId) {
   const el = document.getElementById(targetId); if (!el) return;
   if (!navigator.onLine) { el.textContent = "オフラインのため天気を取得できません"; return; }
   const start = new Date(`${startDateStr}T00:00:00`);
+  const prevDay = new Date(start); prevDay.setDate(start.getDate() - 1);
   const end = new Date(start); end.setDate(start.getDate() + Math.max(1, Number(nights || 1)));
-  const fmtIso = (d) => d.toISOString().slice(0, 10);
-  const startIso = fmtIso(start); const endIso = fmtIso(end);
+  const startIso = toLocalIsoDate(prevDay);
+  const endIso = toLocalIsoDate(end);
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diffDays = Math.round((start - today) / 86400000);
   if (diffDays > 15) {
-    el.innerHTML = `<span class="muted">約2週間前になると予報（気温・降水・風速）がここに表示されます。</span>`;
+    el.innerHTML = `<span class="muted">約2週間前になると予報（前日含む）が表示されます。</span>`;
     return;
   }
   if (diffDays < -5) {
@@ -625,12 +622,17 @@ async function loadCampDatesWeather(lat, lng, startDateStr, nights, targetId) {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,windspeed_10m_max&windspeed_unit=ms&timezone=Asia%2FTokyo&start_date=${startIso}&end_date=${endIso}`;
     const res = await fetch(url); if (!res.ok) throw new Error();
     const data = await res.json(); const d = data.daily; if (!d || !d.time || !d.time.length) throw new Error();
-    el.innerHTML = d.time.map((dt, i) => `
-      <div class="schedule-row" style="font-size:0.86rem;padding:2px 0;">
-        <span><strong>${dt.slice(5)}</strong> ${weatherText(d.weathercode[i])}</span>
-        <span>${Math.round(d.temperature_2m_max[i])}℃/${Math.round(d.temperature_2m_min[i])}℃ ・ 傘${d.precipitation_probability_max[i] ?? "-"}% ・ 風${d.windspeed_10m_max?.[i] ?? "-"}m/s</span>
-      </div>
-    `).join("");
+    el.innerHTML = d.time.map((dt, i) => {
+      const isPrev = dt === startIso;
+      const windVal = d.windspeed_10m_max?.[i];
+      const windText = windVal !== undefined && windVal !== null ? `${Math.round(windVal)}m/s` : "-";
+      return `
+        <div class="schedule-row" style="font-size:0.84rem;padding:2px 0;${isPrev ? "opacity:0.82;" : ""}">
+          <span><strong>${dt.slice(5)}</strong>${isPrev ? "<span style='font-size:0.72rem;'>(前日)</span>" : ""} ${weatherText(d.weathercode[i])}</span>
+          <span>${Math.round(d.temperature_2m_max[i])}℃/${Math.round(d.temperature_2m_min[i])}℃ ・ 傘${d.precipitation_probability_max[i] ?? "-"}% ・ 風${windText}</span>
+        </div>
+      `;
+    }).join("");
   } catch (_) {
     el.textContent = "予報を取得できませんでした（右上のtenki.jpをご確認ください）";
   }
@@ -685,7 +687,7 @@ function renderHome(root) {
         <p style="margin:2px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
         <div class="weather-box">
           <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <div class="weather-title" style="margin:0;">🌤 現地の天気（キャンプ日程）</div>
+            <div class="weather-title" style="margin:0;">🌤 現地の天気（前日〜日程）</div>
             <a href="${esc(tenkiUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;font-weight:700;">tenki.jp ↗</a>
           </div>
           <div class="weather-body" id="homeWeather">読み込み中…</div>
@@ -704,7 +706,10 @@ function renderHome(root) {
           <div class="detail-row"><span class="detail-key">トータル料金</span><span class="detail-val"><strong>¥${totalPrice.toLocaleString()}</strong>${plan.addPower ? `（電源含）` : ""}</span></div>
           <div class="detail-row"><span class="detail-key">支払い</span><span class="detail-val">${esc(camp?.payment || "要確認")}</span></div>
           <div class="detail-row"><span class="detail-key">設備</span><span class="detail-val" style="font-size:1.1rem;letter-spacing:2px;">${facIconsOnly || "—"}</span></div>
-          <div class="detail-row"><span class="detail-key">キャンセル料</span><span class="detail-val" style="white-space:pre-wrap;">${esc(plan.cancelPolicy || "要確認")}</span></div>
+        </div>
+        <div class="memo-box" style="margin-top:8px;">
+          <div class="memo-box-title">📋 キャンセル料</div>
+          <p style="white-space:pre-wrap;font-size:0.88rem;line-height:1.45;margin:0;">${esc(plan.cancelPolicy || "要確認")}</p>
         </div>
         ${filledMeals.length ? `<div class="memo-box" style="margin-top:8px;"><div class="memo-box-title">🍳 キャンプ飯メモ</div>${filledMeals.map((m) => `<div class="schedule-row" style="font-size:0.9rem;"><span class="muted">${esc(m.label)}</span><strong>${esc(m.val)}</strong></div>`).join("")}</div>` : ""}
         <div class="memo-box"><div class="memo-box-title">📝 我が家メモ（今回の計画）</div><p>${esc(plan.familyMemo || "メモなし")}</p></div>
@@ -782,7 +787,6 @@ function openPlanShoppingModal(plan) {
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeModalShopBtn">閉じる</button></div>
   `;
   showModalClean(dlg, box);
-  /* ★ 重複登録防止：upsertByIdでID重複を完全に防ぐ */
   const addBatch = async (rawText) => {
     const names = splitVoiceItems(rawText); if (!names.length) return;
     for (const name of names) {
@@ -817,7 +821,7 @@ function openPlanShoppingModal(plan) {
 }
 
 /* ============================================================================
- * 2. 探す画面
+ * 2. 探す画面（地図180px＆写真未登録時は仮画像を出さずコンパクト化）
  * ============================================================================ */
 function getFilteredCamps() {
   const f = state.filters;
@@ -843,7 +847,7 @@ function renderCampCardsOnly() {
   const listEl = document.getElementById("campListContainer"); if (!listEl) return;
 
   listEl.innerHTML = items.map((c) => {
-    const photos = getCampPhotos(c);
+    const realPhotos = Array.isArray(c.photos) && c.photos.length ? c.photos : [];
     const facIds = getCampFacilityIds(c);
     const facilityChips = facIds.map((id) => { const opt = FACILITY_OPTIONS.find((o) => o.id === id); return opt ? `<span class="fac-chip ok">${opt.icon} ${opt.label}</span>` : ""; }).join("");
     const chips = [
@@ -856,7 +860,7 @@ function renderCampCardsOnly() {
     ].filter(Boolean).join("");
     return `
       <div class="card card-tap" data-open-camp="${c.id}">
-        <div class="photo-carousel">${photos.map((src, idx) => `<img src="${src}" class="list-photo-zoom" data-camp-id="${c.id}" data-photo-idx="${idx}" alt="${esc(c.name)}">`).join("")}</div>
+        ${realPhotos.length ? `<div class="photo-carousel">${realPhotos.map((src, idx) => `<img src="${src}" class="list-photo-zoom" data-camp-id="${c.id}" data-photo-idx="${idx}" alt="${esc(c.name)}">`).join("")}</div>` : ""}
         <div class="row" style="justify-content:space-between;align-items:flex-start;">
           <div><strong style="font-size:1.02rem;">${c.isFavorite ? "★ " : ""}${c.isWish ? "📌 " : ""}${esc(c.name)}</strong><div class="muted">${esc(c.area || "")}${c.isExcluded ? "（非表示中）" : ""}</div></div>
           <span class="badge badge-green">🚗 約${c.driveMinutes}分</span>
@@ -869,7 +873,7 @@ function renderCampCardsOnly() {
   }).join("");
 
   listEl.querySelectorAll(".list-photo-zoom").forEach((img) => {
-    img.onclick = (e) => { e.stopPropagation(); const c = state.camps.find((x) => x.id === img.dataset.campId); if (c) openLightbox(getCampPhotos(c), { startIndex: Number(img.dataset.photoIdx || 0) }); };
+    img.onclick = (e) => { e.stopPropagation(); const c = state.camps.find((x) => x.id === img.dataset.campId); if (c && c.photos?.length) openLightbox(c.photos, { startIndex: Number(img.dataset.photoIdx || 0) }); };
   });
   listEl.querySelectorAll("[data-open-camp]").forEach((el) => { el.onclick = () => openCampDetailModal(el.dataset.openCamp); });
 }
@@ -890,7 +894,7 @@ function renderCamps(root) {
         <label class="row" style="margin:0;"><input type="checkbox" id="fWinter" ${f.winter ? "checked" : ""}>❄️冬営業</label>
         <label class="row" style="margin:0;"><input type="checkbox" id="fExcl" ${f.showExcluded ? "checked" : ""}>非表示も表示</label>
       </div>
-      <div id="mapBox"></div>
+      <div id="mapBox" style="height:180px;"></div>
     </div>
     <div id="campListContainer"></div>
   `;
@@ -935,12 +939,15 @@ function openCampDetailModal(campId) {
       <div class="schedule-row"><span>所要時間目安</span><strong>約${c.driveMinutes}分</strong></div>
       <div class="schedule-row"><span>サイト地面</span><strong>${esc(c.groundType || "未登録")}</strong></div>
       <div class="schedule-row"><span>トイレ清潔度</span><strong>${toiletLabel(c.toiletLevel)}</strong></div>
-      <div class="schedule-row" style="align-items:flex-start;"><span>キャンセル料</span><strong style="white-space:pre-wrap;text-align:right;">${esc(c.cancelPolicy || "要確認")}</strong></div>
+    </div>
+    <div class="memo-box" style="margin-top:8px;">
+      <div class="memo-box-title">📋 キャンセル料</div>
+      <p style="white-space:pre-wrap;font-size:0.88rem;line-height:1.45;margin:0;">${esc(c.cancelPolicy || "要確認")}</p>
     </div>
     <div class="memo-box"><div class="memo-box-title">📝 我が家メモ</div><p>${esc(c.memo || "メモなし")}</p></div>
     <div style="margin-top:10px;">
       <div class="row" style="justify-content:space-between;"><strong>📷 キャンプ場写真（最大6枚）</strong><label class="btn btn-sm btn-outline" style="margin:0;">追加<input type="file" id="campPhotosInput" accept="image/*" multiple hidden></label></div>
-      ${(c.photos || []).length ? `<div class="photo-grid">${c.photos.map((src, i) => `<img src="${src}" class="camp-zoom-img" data-photo-idx="${i}" alt="キャンプ場写真">`).join("")}</div>` : `<p class="muted" style="margin:4px 0;">未登録（現在は仮画像を表示中）</p>`}
+      ${(c.photos || []).length ? `<div class="photo-grid">${c.photos.map((src, i) => `<img src="${src}" class="camp-zoom-img" data-photo-idx="${i}" alt="キャンプ場写真">`).join("")}</div>` : `<p class="muted" style="margin:4px 0;">未登録</p>`}
     </div>
     <div style="margin-top:10px;">
       <div class="row" style="justify-content:space-between;"><strong>🗺 場内マップ</strong><label class="btn btn-sm btn-outline" style="margin:0;">📷 撮影・追加<input type="file" id="siteMapInput" accept="image/*" hidden></label></div>
@@ -958,7 +965,7 @@ function openCampDetailModal(campId) {
       <button type="button" class="btn" id="useForPlanBtn">🗓️ 計画する</button>
       <button type="button" class="btn btn-outline btn-sm" id="editCampBtn">編集</button>
       <button type="button" class="btn btn-secondary btn-sm" id="exclCampBtn">${c.isExcluded ? "再表示" : "非表示"}</button>
-      <button type="button" class="btn btn-danger btn-sm" id="delCampBtn">削除</button>
+      <button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" id="delCampBtn">削除</button>
       <button type="button" class="btn btn-outline btn-sm" id="closeDlgBtn">閉じる</button>
     </div>
   `;
@@ -972,7 +979,7 @@ function openCampDetailModal(campId) {
       openLightbox(target.photos, {
         startIndex: Number(img.dataset.photoIdx),
         onReplace: async (file, activeIdx) => {
-          target.photos[activeIdx] = await compressImage(file, 520, 0.48);
+          target.photos[activeIdx] = await compressImage(file, 520, 0.48, 130000);
           await putItem("camps", target); await markChange(); openCampDetailModal(campId);
         },
         onDelete: async (activeIdx) => {
@@ -988,7 +995,7 @@ function openCampDetailModal(campId) {
     const current = Array.isArray(target.photos) ? [...target.photos] : [];
     for (const f of files) {
       if (current.length >= 6) break;
-      current.push(await compressImage(f, 520, 0.48));
+      current.push(await compressImage(f, 520, 0.48, 130000));
     }
     const updated = { ...target, photos: current.slice(0, 6) };
     upsertById(state.camps, updated);
@@ -997,7 +1004,7 @@ function openCampDetailModal(campId) {
   box.querySelector("#siteMapInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     try {
-      const dataUrl = await compressImage(file, 640, 0.5);
+      const dataUrl = await compressImage(file, 640, 0.5, 160000);
       const target = getLatestCamp();
       const updated = { ...target, siteMapPhoto: dataUrl };
       upsertById(state.camps, updated);
@@ -1012,7 +1019,7 @@ function openCampDetailModal(campId) {
       const target = getLatestCamp();
       openLightbox(target.siteMapPhoto, {
         onReplace: async (file) => {
-          const dataUrl = await compressImage(file, 640, 0.5);
+          const dataUrl = await compressImage(file, 640, 0.5, 160000);
           const updated = { ...target, siteMapPhoto: dataUrl };
           upsertById(state.camps, updated);
           await putItem("camps", updated); await markChange(); openCampDetailModal(campId);
@@ -1054,7 +1061,6 @@ function openCampDetailModal(campId) {
     await delItem("camps", target.id); state.camps = state.camps.filter((x) => x.id !== target.id);
     await markChange(); dlg.close(); render();
   };
-  /* ★ 「計画する」押下時：マイギアは維持、買い出しリストのみリセット */
   box.querySelector("#useForPlanBtn").onclick = async () => {
     const target = getLatestCamp();
     const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
@@ -1134,7 +1140,7 @@ function openCampEditModal(existing = null) {
     const rawWeatherUrl = box.querySelector("#mWeatherUrl").value.trim();
     if (rawWeatherUrl && !/^https?:\/\//i.test(rawWeatherUrl)) { alert("tenki.jp URLは http:// または https:// から始まるURLを入力してください。"); return; }
     const selectedFac = Array.from(box.querySelectorAll(".mFac:checked")).map((el) => el.value);
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalIsoDate();
     const payload = {
       id: existing ? existing.id : uid("camp"),
       name,
@@ -1178,7 +1184,7 @@ function openCampEditModal(existing = null) {
 }
 
 /* ============================================================================
- * 3. 計画画面
+ * 3. 計画画面（出発目安強調＆保存ボタン全幅）
  * ============================================================================ */
 function renderTimeOptions(selected) {
   return TIME_OPTIONS.map((m) => `<option value="${m}" ${Number(selected) === m ? "selected" : ""}>+${m}分</option>`).join("");
@@ -1225,7 +1231,7 @@ function renderPlan(root) {
         <div class="memo-box" style="margin-top:4px;"><div class="memo-box-title">🍳 キャンプ飯メモ（泊数連動）</div><div id="planMealsContainer" class="form-stack">${renderMealInputsHtml(plan.nights || 1, plan.meals || {})}</div></div>
         <label>我が家メモ（今回の計画専用）<textarea id="pFamilyMemo" placeholder="今回のチェックアウト目安や寄りたい場所など">${esc(plan.familyMemo || "")}</textarea></label>
       </div>
-      <div class="highlight-box">
+      <div class="highlight-box" style="border-left:5px solid #2d5a43;background:#eef5f0;">
         <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動指定）" : "（余裕あり）"}</span><span class="schedule-time" id="schDepart">${sch.depart}</span></div>
         <div class="${sch.isLate ? "limit-warn" : "muted"}" id="schLimit">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
         <div class="muted" style="margin-top:4px;font-size:0.85rem;" id="schRouteTotal">ルート目安（合計）：約${sch.totalRouteMin}分</div>
@@ -1238,7 +1244,7 @@ function renderPlan(root) {
         ${plan.lunchUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.lunchUrl)}" target="_blank" rel="noopener">昼食リンク ↗</a>` : ""}
         ${plan.extraUrl ? `<a class="btn btn-sm btn-outline" href="${esc(plan.extraUrl)}" target="_blank" rel="noopener">寄り道リンク ↗</a>` : ""}
       </div>
-      <div class="row"><button type="button" class="btn" id="savePlanBtn">計画を保存</button></div>
+      <button type="button" class="btn" id="savePlanBtn" style="width:100%;padding:12px;font-size:1rem;">計画を保存</button>
     </div>
   `;
   const collectMeals = () => {
@@ -1299,7 +1305,7 @@ function renderPlan(root) {
 }
 
 /* ============================================================================
- * 4. マイギア画面
+ * 4. マイギア画面（削除ボタンを枠線化して誤タップ防止）
  * ============================================================================ */
 function renderLists(root) {
   const sorted = [...state.templates].sort((a, b) => a.name.localeCompare(b.name, "ja"));
@@ -1317,7 +1323,7 @@ function renderLists(root) {
           <div class="row" style="flex-shrink:0;gap:4px;">
             <label class="btn btn-sm btn-outline" style="margin:0;">📷<input type="file" accept="image/*" hidden data-gear-photo-input="${g.id}"></label>
             <button type="button" class="btn btn-sm btn-outline" data-edit-gear="${g.id}">編集</button>
-            <button type="button" class="btn btn-sm btn-danger" data-del-gear="${g.id}">削除</button>
+            <button type="button" class="btn btn-sm btn-outline" style="color:#b91c1c;border-color:#fca5a5;" data-del-gear="${g.id}">削除</button>
           </div>
         </div>
       `).join("")}
@@ -1337,7 +1343,7 @@ function renderLists(root) {
   root.querySelectorAll("[data-gear-photo-input]").forEach((inp) => inp.onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     const g = state.templates.find((x) => x.id === inp.dataset.gearPhotoInput); if (!g) return;
-    g.photoUrl = await compressImage(file, 520, 0.48); await putItem("templates", g); await markChange(); renderLists(root);
+    g.photoUrl = await compressImage(file, 520, 0.48, 130000); await putItem("templates", g); await markChange(); renderLists(root);
   });
   root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
     const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
@@ -1345,16 +1351,18 @@ function renderLists(root) {
     g.name = normalizeGearName(nextName); g.qty = ""; await putItem("templates", g); await markChange(); renderLists(root);
   });
   root.querySelectorAll("[data-del-gear]").forEach((b) => b.onclick = async () => {
-    await delItem("templates", b.dataset.delGear); state.templates = state.templates.filter((x) => x.id !== b.dataset.delGear); await markChange(); renderLists(root);
+    const g = state.templates.find((x) => x.id === b.dataset.delGear); if (!g) return;
+    if (!confirm(`「${g.name}」を削除しますか？`)) return;
+    await delItem("templates", g.id); state.templates = state.templates.filter((x) => x.id !== g.id); await markChange(); renderLists(root);
   });
 }
 
 /* ============================================================================
- * 5. 記録画面
+ * 5. 記録画面（説明文なし＆高画質1200px保存）
  * ============================================================================ */
 function renderLogs(root) {
   root.innerHTML = `
-    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div><p class="muted" style="margin:6px 0 0;">サムネをタップで詳細、詳細内の写真タップで全画面拡大（2本指でズーム・左右スワイプ切替）。</p></div>
+    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div></div>
     <div class="log-grid">
       ${state.logs.map((l) => `
         <div class="log-tile" data-open-log="${l.id}">
@@ -1373,7 +1381,7 @@ function openLogDetailModal(logId) {
   box.innerHTML = `
     <h3>${esc(l.campName || "キャンプ記録")}</h3><p class="muted">${esc(l.date || "")}</p><p style="white-space:pre-wrap;">${esc(l.memo || "メモなし")}</p>
     <div class="photo-grid">${(l.photos || []).map((src, i) => `<img src="${src}" class="zoomable-photo" data-photo-idx="${i}" alt="記録写真">`).join("")}</div>
-    <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-danger" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
+    <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-outline" style="color:#b91c1c;border-color:#fca5a5;" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
   `;
   showModalClean(dlg, box);
   box.querySelectorAll(".zoomable-photo").forEach((img) => { img.onclick = (e) => { e.stopPropagation(); openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) }); }; });
@@ -1389,9 +1397,9 @@ function openLogEditModal(existing = null) {
   box.innerHTML = `
     <h3>${existing ? "記録を編集" : "記録を追加"}</h3>
     <div class="form-stack">
-      <div class="grid-2"><label>日付<input id="lDate" type="date" value="${esc(existing?.date || new Date().toISOString().slice(0,10))}"></label><label>キャンプ場名<input id="lCamp" value="${esc(existing?.campName || "")}"></label></div>
+      <div class="grid-2"><label>日付<input id="lDate" type="date" value="${esc(existing?.date || toLocalIsoDate())}"></label><label>キャンプ場名<input id="lCamp" value="${esc(existing?.campName || "")}"></label></div>
       <label>感想・メモ<textarea id="lMemo">${esc(existing?.memo || "")}</textarea></label>
-      <label>写真を追加（自動縮小）<input id="lPhotos" type="file" accept="image/*" multiple></label>
+      <label>写真を追加（高画質で保存）<input id="lPhotos" type="file" accept="image/*" multiple></label>
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="saveLogBtn">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="cancelLogBtn">閉じる</button></div>
   `;
@@ -1399,7 +1407,8 @@ function openLogEditModal(existing = null) {
   document.getElementById("cancelLogBtn").onclick = () => { if (existing) openLogDetailModal(existing.id); else dlg.close(); };
   document.getElementById("saveLogBtn").onclick = async () => {
     const files = Array.from(document.getElementById("lPhotos").files || []);
-    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 520, 0.48));
+    /* ★ 拡大しても顔が潰れない高画質圧縮（最大1200px / 上限約280KB） */
+    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 1200, 0.78, 280000));
     if (existing) {
       existing.date = document.getElementById("lDate").value; existing.campName = document.getElementById("lCamp").value.trim();
       existing.memo = document.getElementById("lMemo").value.trim(); existing.photos = [...(existing.photos || []), ...newPhotos];
@@ -1414,24 +1423,21 @@ function openLogEditModal(existing = null) {
 }
 
 /* ============================================================================
- * 6. 設定・クラウド同期・バックアップ画面
+ * 6. 設定・クラウド同期・バックアップ画面（スリム化）
  * ============================================================================ */
 function renderSettings(root) {
   const est = state.meta.storageEstimate;
   const usedMB = est ? ((est.usage || 0) / 1048576).toFixed(1) : "不明";
   root.innerHTML = `
     <div class="card">
-      <h2>アプリ表示・出発設定</h2>
+      <h2>出発設定</h2>
       <p class="muted">自宅住所はGoogleマップ経路の出発地に、休憩バッファは出発目安の計算に使われます。</p>
       <div class="form-stack">
-        <label>アプリタイトル<input id="sTitle" value="${esc(state.meta.appTitle || "我が家のキャンプナビ")}"></label>
-        <label>ロゴ画像<input id="sLogo" type="file" accept="image/*"></label>
         <label>自宅（Googleマップ経路の出発地）<input id="sHome" value="${esc(state.meta.homeAddress)}" placeholder="例：広島県福山市〇〇（空欄なら現在地から検索）"></label>
         <label>休憩バッファ（分）<input id="sRest" type="number" value="${state.meta.restMin ?? 15}"></label>
       </div>
       <div class="row" style="margin-top:10px;">
         <button type="button" class="btn" id="saveSetBtn">設定を保存</button>
-        ${state.meta.logoDataUrl ? `<button type="button" class="btn btn-outline btn-sm" id="clearLogoBtn">ロゴを削除</button>` : ""}
       </div>
     </div>
     <div class="card">
@@ -1457,16 +1463,10 @@ function renderSettings(root) {
     alert("クラウドへの初回送信が完了しました！");
   };
   document.getElementById("saveSetBtn").onclick = async () => {
-    state.meta.appTitle = document.getElementById("sTitle").value.trim() || "我が家のキャンプナビ";
-    const logoFile = document.getElementById("sLogo").files?.[0];
-    if (logoFile) state.meta.logoDataUrl = await compressImage(logoFile, 256, 0.7);
     state.meta.homeAddress = document.getElementById("sHome").value.trim();
     state.meta.restMin = Number(document.getElementById("sRest").value || 15);
     await putItem("meta", { id: "settings", ...state.meta }); render();
   };
-  document.getElementById("clearLogoBtn")?.addEventListener("click", async () => {
-    state.meta.logoDataUrl = ""; await putItem("meta", { id: "settings", ...state.meta }); render();
-  });
   document.getElementById("expBtn").onclick = exportJSON;
   document.getElementById("impInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
@@ -1484,12 +1484,12 @@ function renderSettings(root) {
 }
 async function exportJSON() {
   const payload = {
-    schemaVersion: "p1-5", exportedAt: new Date().toISOString(), meta: { ...state.meta, id: "settings" },
+    schemaVersion: "p1-6", exportedAt: new Date().toISOString(), meta: { ...state.meta, id: "settings" },
     camps: state.camps, plans: state.plans, templates: state.templates, lists: state.lists, logs: state.logs
   };
   const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `camp-nav-v3-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href);
+  a.download = `camp-nav-v3-backup-${toLocalIsoDate()}.json`; a.click(); URL.revokeObjectURL(a.href);
   state.meta.lastBackupAt = new Date().toISOString(); state.meta.changesSinceBackup = 0;
   await putItem("meta", { id: "settings", ...state.meta }); render();
 }
