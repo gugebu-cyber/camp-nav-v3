@@ -1378,7 +1378,7 @@ function renderPlan(root) {
 }
 
 /* ============================================================================
- * 4. マイギア画面（「ギア／消耗品」切替タブ＆↑↓並び替え対応）
+ * 4. マイギア画面（シンプル1行レイアウト／長押し並び替え／初期リスト入替対応）
  * ============================================================================ */
 function renderLists(root) {
   const activeType = state.gearSubTab === "consumable" ? "consumable" : "gear";
@@ -1392,35 +1392,59 @@ function renderLists(root) {
         <button type="button" class="btn btn-sm ${activeType === "gear" ? "" : "btn-outline"}" id="subTabGear" style="flex:1;">🧰 ギア（${gearCount}）</button>
         <button type="button" class="btn btn-sm ${activeType === "consumable" ? "" : "btn-outline"}" id="subTabConsumable" style="flex:1;">🧴 消耗品（${consumableCount}）</button>
       </div>
-      <h2 style="margin:0 0 6px;">${activeType === "gear" ? `🧰 マイギア一覧（${sorted.length}点）` : `🧴 消耗品リスト（${sorted.length}点）`}</h2>
-      <p class="muted" style="margin:0 0 10px;">${activeType === "gear" ? "定番の道具は上へ、あまり使わないものは下へ「↑ ↓」ボタンで自由に並び替えできます。" : "ガスボンベや紙コップ・ゴミ袋などの在庫リストとして管理できます。"}</p>
-      <div class="row" style="margin-bottom:8px;">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+        <h2 style="margin:0;">${activeType === "gear" ? `マイギア（${sorted.length}点）` : `消耗品（${sorted.length}点）`}</h2>
+        <button type="button" class="btn btn-sm btn-outline" id="resetDefaultGearsBtn" style="font-size:0.75rem;">🔄 初期25点＋消耗品に入れ替え</button>
+      </div>
+      <p class="muted" style="margin:0 0 10px;font-size:0.82rem;">左端の <strong>≡</strong> を押して上下にドラッグすると並び替えできます。写真・名前・削除は右端の「編集」から行えます。</p>
+      <div class="row" style="margin-bottom:10px;">
         <input id="newGearName" placeholder="${activeType === "gear" ? "ギア名を追加（例：マルチグリドル）" : "消耗品を追加（例：紙コップ・ゴミ袋）"}" style="flex:1;">
         <button type="button" class="btn btn-sm" id="addGearBtn">追加</button>
       </div>
-      ${sorted.length ? sorted.map((g, idx) => `
-        <div class="list-item">
-          <div class="row" style="margin:0;flex:1;min-width:0;gap:6px;align-items:center;">
-            <div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0;">
-              <button type="button" class="btn btn-sm btn-outline" data-move-gear="${g.id}" data-dir="-1" style="padding:1px 6px;font-size:0.75rem;line-height:1.1;" ${idx === 0 ? "disabled" : ""}>↑</button>
-              <button type="button" class="btn btn-sm btn-outline" data-move-gear="${g.id}" data-dir="1" style="padding:1px 6px;font-size:0.75rem;line-height:1.1;" ${idx === sorted.length - 1 ? "disabled" : ""}>↓</button>
-            </div>
-            ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${g.id}" alt="${esc(g.name)}">` : ""}
-            <span style="word-break:break-word;">${esc(normalizeGearName(g.name))}</span>
+      <div id="gearDragList" style="display:flex;flex-direction:column;">
+        ${sorted.length ? sorted.map((g) => `
+          <div class="list-item gear-drag-row" data-gear-id="${esc(g.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,0.08);background:#fff;transition:transform 0.12s ease, box-shadow 0.12s ease;">
+            <span class="drag-handle" data-handle-for="${esc(g.id)}" title="ドラッグして並び替え" style="cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;font-size:1.2rem;color:#6b7280;padding:4px 6px;flex-shrink:0;">≡</span>
+            ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${esc(g.id)}" alt="${esc(g.name)}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">` : ""}
+            <div style="flex:1;min-width:0;word-break:break-word;font-size:0.95rem;line-height:1.3;">${esc(normalizeGearName(g.name))}</div>
+            <button type="button" class="btn btn-sm btn-outline" data-open-gear-edit="${esc(g.id)}" style="flex-shrink:0;padding:4px 10px;">編集</button>
           </div>
-          <div class="row" style="flex-shrink:0;gap:4px;">
-            <label class="btn btn-sm btn-outline" style="margin:0;">📷<input type="file" accept="image/*" hidden data-gear-photo-input="${g.id}"></label>
-            <button type="button" class="btn btn-sm btn-outline" data-edit-gear="${g.id}">編集</button>
-            <button type="button" class="btn btn-sm btn-outline" style="color:#b91c1c;border-color:#fca5a5;" data-del-gear="${g.id}">削除</button>
-          </div>
-        </div>
-      `).join("") : `<p class="muted">まだ項目がありません。上の入力欄から追加してください。</p>`}
+        `).join("") : `<p class="muted">まだ項目がありません。上の入力欄から追加してください。</p>`}
+      </div>
     </div>
   `;
 
   document.getElementById("subTabGear").onclick = () => { state.gearSubTab = "gear"; renderLists(root); };
   document.getElementById("subTabConsumable").onclick = () => { state.gearSubTab = "consumable"; renderLists(root); };
 
+  /* ★ 古い仮データを消して、初期25点＋消耗品1点に入れ替えるボタン */
+  document.getElementById("resetDefaultGearsBtn").onclick = async () => {
+    if (!confirm("現在登録されているマイギア・消耗品をすべて削除し、初期リスト（ギア25点＋消耗品1点：ガスボンベ）に入れ替えますか？")) return;
+    const oldIds = state.templates.map((t) => t.id);
+    for (const id of oldIds) {
+      await delItem("templates", id);
+    }
+    state.templates = [];
+    const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({
+      id: `gear-${i + 1}`,
+      name: t.name,
+      qty: "",
+      memo: t.memo || "",
+      photoUrl: "",
+      itemType: t.itemType || "gear",
+      order: i,
+      checked: false
+    }));
+    for (const item of seeded) {
+      state.templates.push(item);
+      await putItem("templates", item);
+    }
+    await markChange();
+    renderLists(root);
+    alert("初期リスト（ギア25点＋消耗品1点）に入れ替えました！");
+  };
+
+  /* 追加処理 */
   const inputEl = document.getElementById("newGearName");
   const addItem = async () => {
     const name = normalizeGearName(inputEl.value); if (!name) return;
@@ -1434,44 +1458,165 @@ function renderLists(root) {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addItem(); }
   });
 
-  root.querySelectorAll("[data-move-gear]").forEach((btn) => {
-    btn.onclick = async () => {
-      const id = btn.dataset.moveGear;
-      const dir = Number(btn.dataset.dir);
-      const list = getSortedTemplates(activeType);
-      const idx = list.findIndex((x) => x.id === id);
-      const targetIdx = idx + dir;
-      if (idx < 0 || targetIdx < 0 || targetIdx >= list.length) return;
-      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
-      for (let i = 0; i < list.length; i++) {
-        list[i].order = i;
-        await putItem("templates", list[i]);
-      }
-      await markChange();
-      renderLists(root);
-    };
-  });
-
+  /* 写真サムネイル拡大 */
   root.querySelectorAll("[data-view-gear-photo]").forEach((img) => img.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();
     const g = state.templates.find((x) => x.id === img.dataset.viewGearPhoto); if (!g?.photoUrl) return;
     openLightbox(g.photoUrl, { onDelete: async () => { g.photoUrl = ""; await putItem("templates", g); await markChange(); renderLists(root); } });
   });
-  root.querySelectorAll("[data-gear-photo-input]").forEach((inp) => inp.onchange = async (e) => {
-    const file = e.target.files?.[0]; if (!file) return;
-    const g = state.templates.find((x) => x.id === inp.dataset.gearPhotoInput); if (!g) return;
-    g.photoUrl = await compressImage(file, 520, 0.48, 130000); await putItem("templates", g); await markChange(); renderLists(root);
+
+  /* 右端の「編集」ボタン → モーダルを開く */
+  root.querySelectorAll("[data-open-gear-edit]").forEach((b) => {
+    b.onclick = () => openGearEditModal(b.dataset.openGearEdit, root);
   });
-  root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
-    const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
-    const nextName = prompt("名前を編集", g.name); if (nextName === null || !nextName.trim()) return;
-    g.name = normalizeGearName(nextName); g.qty = ""; await putItem("templates", g); await markChange(); renderLists(root);
-  });
-  root.querySelectorAll("[data-del-gear]").forEach((b) => b.onclick = async () => {
-    const g = state.templates.find((x) => x.id === b.dataset.delGear); if (!g) return;
+
+  /* ★ ≡ハンドルでのドラッグ＆ドロップ並び替え（スマホ・PC両対応） */
+  const listEl = document.getElementById("gearDragList");
+  if (listEl) {
+    let draggingRow = null;
+
+    const persistOrder = async () => {
+      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row"));
+      for (let i = 0; i < rows.length; i++) {
+        const id = rows[i].dataset.gearId;
+        const target = state.templates.find((t) => t.id === id);
+        if (target && target.order !== i) {
+          target.order = i;
+          await putItem("templates", target);
+        }
+      }
+      await markChange();
+    };
+
+    const getAfterElement = (y) => {
+      const candidates = Array.from(listEl.querySelectorAll(".gear-drag-row:not(.is-dragging)"));
+      let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+      for (const el of candidates) {
+        const box = el.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          closest = { offset, element: el };
+        }
+      }
+      return closest.element;
+    };
+
+    listEl.querySelectorAll(".drag-handle").forEach((handle) => {
+      handle.addEventListener("pointerdown", (e) => {
+        const row = handle.closest(".gear-drag-row");
+        if (!row) return;
+        e.preventDefault();
+        draggingRow = row;
+        row.classList.add("is-dragging");
+        row.style.opacity = "0.7";
+        row.style.background = "#eef5f0";
+        row.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
+        row.style.zIndex = "10";
+        handle.setPointerCapture(e.pointerId);
+
+        const onMove = (ev) => {
+          if (!draggingRow) return;
+          ev.preventDefault();
+          const afterEl = getAfterElement(ev.clientY);
+          if (afterEl == null) listEl.appendChild(draggingRow);
+          else listEl.insertBefore(draggingRow, afterEl);
+        };
+
+        const onUp = async () => {
+          if (!draggingRow) return;
+          draggingRow.classList.remove("is-dragging");
+          draggingRow.style.opacity = "";
+          draggingRow.style.background = "#fff";
+          draggingRow.style.boxShadow = "";
+          draggingRow.style.zIndex = "";
+          draggingRow = null;
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          await persistOrder();
+        };
+
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+    });
+  }
+}
+
+/* ★ ギア／消耗品の編集モーダル（写真追加・削除、名前・種別・メモ変更、削除を集約） */
+function openGearEditModal(gearId, root) {
+  const g = state.templates.find((x) => x.id === gearId); if (!g) return;
+  const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
+  box.innerHTML = `
+    <h3 style="margin:0 0 10px;">アイテムを編集</h3>
+    <div class="form-stack">
+      <label>名前<input id="geName" value="${esc(g.name)}"></label>
+      <label>カテゴリー
+        <select id="geType">
+          <option value="gear" ${(g.itemType || "gear") === "gear" ? "selected" : ""}>🧰 ギア</option>
+          <option value="consumable" ${g.itemType === "consumable" ? "selected" : ""}>🧴 消耗品</option>
+        </select>
+      </label>
+      <label>メモ<textarea id="geMemo" placeholder="内容物や注意点など">${esc(g.memo || "")}</textarea></label>
+      <div>
+        <div class="muted" style="font-size:0.85rem;margin-bottom:4px;">写真</div>
+        <div class="row" style="align-items:center;gap:8px;">
+          ${g.photoUrl ? `<img src="${g.photoUrl}" id="gePhotoPreview" style="width:64px;height:64px;object-fit:cover;border-radius:8px;">` : `<span class="muted" style="font-size:0.85rem;">未登録</span>`}
+          <label class="btn btn-sm btn-outline" style="margin:0;">📷 写真を選ぶ<input type="file" id="gePhotoInput" accept="image/*" hidden></label>
+          ${g.photoUrl ? `<button type="button" class="btn btn-sm btn-outline" id="gePhotoDelBtn" style="color:#b91c1c;border-color:#fca5a5;">写真を外す</button>` : ""}
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+      <button type="button" class="btn btn-sm btn-outline" id="geDeleteItemBtn" style="color:#b91c1c;border-color:#fca5a5;">🗑 削除</button>
+      <div class="row" style="gap:6px;margin:0;">
+        <button type="button" class="btn btn-sm btn-outline" id="geCancelBtn">閉じる</button>
+        <button type="button" class="btn btn-sm" id="geSaveBtn">保存する</button>
+      </div>
+    </div>
+  `;
+  showModalClean(dlg, box);
+
+  const photoInput = document.getElementById("gePhotoInput");
+  if (photoInput) {
+    photoInput.onchange = async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      g.photoUrl = await compressImage(file, 520, 0.48, 130000);
+      await putItem("templates", g);
+      await markChange();
+      openGearEditModal(gearId, root);
+    };
+  }
+  const photoDelBtn = document.getElementById("gePhotoDelBtn");
+  if (photoDelBtn) {
+    photoDelBtn.onclick = async () => {
+      g.photoUrl = "";
+      await putItem("templates", g);
+      await markChange();
+      openGearEditModal(gearId, root);
+    };
+  }
+  document.getElementById("geCancelBtn").onclick = () => { dlg.close(); renderLists(root); };
+  document.getElementById("geSaveBtn").onclick = async () => {
+    const nextName = normalizeGearName(document.getElementById("geName").value);
+    if (!nextName) return;
+    g.name = nextName;
+    g.itemType = document.getElementById("geType").value === "consumable" ? "consumable" : "gear";
+    g.memo = document.getElementById("geMemo").value.trim();
+    await putItem("templates", g);
+    await markChange();
+    dlg.close();
+    renderLists(root);
+  };
+  document.getElementById("geDeleteItemBtn").onclick = async () => {
     if (!confirm(`「${g.name}」を削除しますか？`)) return;
-    await delItem("templates", g.id); state.templates = state.templates.filter((x) => x.id !== g.id); await markChange(); renderLists(root);
-  });
+    await delItem("templates", g.id);
+    state.templates = state.templates.filter((x) => x.id !== g.id);
+    await markChange();
+    dlg.close();
+    renderLists(root);
+  };
 }
 
 /* ============================================================================
