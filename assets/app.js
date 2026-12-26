@@ -1,15 +1,11 @@
 /* ============================================================================
  * 我が家のキャンプナビ v3 - 完全仕上げ版 (Firebase Realtime Sync対応)
  * ----------------------------------------------------------------------------
- * [全修正・改善済み]
- * 1. 日本時間（ローカル日付）統一：26日→25日ズレ＆天気1日ズレを完全解消
- * 2. 現地天気：前日＋キャンプ日程を表示（地面状況チェック用）＆風速を整数化
- * 3. キャンセル料：左寄せの箱型で見やすく改善
- * 4. 探す画面：地図180px＆写真未登録時は仮画像を出さずスクロール短縮
- * 5. 計画画面：出発目安を強調＆「計画を保存」を横幅100%に
- * 6. マイギア：消失防止マージ同期＆削除ボタンを枠線化（誤タップ防止）
- * 7. 記録画面：説明文を削除＆拡大しても顔が潰れない高画質圧縮(1200px)
- * 8. 設定画面：未使用のアプリタイトル・ロゴ画像欄を削除
+ * [今回追加・改善済み]
+ * 1. ウェザーニュースURLの追加（編集欄 / 詳細ボタン / 予定画面天気枠WN↗）
+ * 2. 記録の写真：拡大時に「🗑 削除」ボタンで1枚ずつ削除可能
+ * 3. 買い出しリスト：「ちょっと良い肉」を分割しない区切りルール＋Enter追加
+ * 4. マイギア：「ギア／消耗品」切替タブ＋↑↓並び替え＋25点初期マスタ対応
  * ============================================================================ */
 
 const DB_NAME = "camp_nav_v3_p0_db";
@@ -41,39 +37,55 @@ const FACILITY_OPTIONS = [
 ];
 
 const DEFAULT_GEAR_ITEMS = [
-  { name: "2ルームテント本体", qty: "", memo: "大型2ルーム前提", photoUrl: "" },
-  { name: "グランドシート／インナーシート", qty: "", memo: "", photoUrl: "" },
-  { name: "ペグ・ハンマー・ガイロープ", qty: "", memo: "", photoUrl: "" },
-  { name: "寝袋", qty: "", memo: "季節に合わせて調整", photoUrl: "" },
-  { name: "マット／コット・毛布", qty: "", memo: "", photoUrl: "" },
-  { name: "テーブル・チェア", qty: "", memo: "", photoUrl: "" },
-  { name: "LEDランタン・ライト・延長コード", qty: "", memo: "", photoUrl: "" },
-  { name: "バーナー・鍋/マルチグリドル・食器類", qty: "", memo: "", photoUrl: "" },
-  { name: "クーラーボックス・保冷剤", qty: "", memo: "", photoUrl: "" },
-  { name: "焚き火台・ゴミ袋・救急/洗面", qty: "", memo: "", photoUrl: "" }
+  { name: "KZMテント付属品バッグ", memo: "グランドシート、フライシート、インナーテント、手動エアポンプなど", itemType: "gear" },
+  { name: "グランドシート", memo: "KZMバッグとは別", itemType: "gear" },
+  { name: "荷物シート", memo: "", itemType: "gear" },
+  { name: "折りたたみテーブル", memo: "", itemType: "gear" },
+  { name: "頑丈ボックス", memo: "", itemType: "gear" },
+  { name: "調理器具一式ソフトコンテナ", memo: "", itemType: "gear" },
+  { name: "電気製品ソフトコンテナ", memo: "ランタン類など", itemType: "gear" },
+  { name: "クーラーボックス（ハード）", memo: "", itemType: "gear" },
+  { name: "クーラーボックス（ソフト）", memo: "", itemType: "gear" },
+  { name: "カセットコンロフウボウ", memo: "", itemType: "gear" },
+  { name: "エアベッド", memo: "", itemType: "gear" },
+  { name: "コット", memo: "", itemType: "gear" },
+  { name: "銀マット", memo: "", itemType: "gear" },
+  { name: "毛布", memo: "", itemType: "gear" },
+  { name: "クッション", memo: "", itemType: "gear" },
+  { name: "焚き火台一式", memo: "中身いろいろ込み", itemType: "gear" },
+  { name: "焚き火アイアンハンガー", memo: "", itemType: "gear" },
+  { name: "ブロワー", memo: "", itemType: "gear" },
+  { name: "ミニ掃除機", memo: "", itemType: "gear" },
+  { name: "Coleman BBQグリル", memo: "", itemType: "gear" },
+  { name: "電気毛布", memo: "秋冬・電源サイト用", itemType: "gear" },
+  { name: "湯たんぽ", memo: "秋冬用", itemType: "gear" },
+  { name: "ヒーター", memo: "秋冬用", itemType: "gear" },
+  { name: "ストーブ", memo: "今回初使用", itemType: "gear" },
+  { name: "DODのラック", memo: "持っていかないかも", itemType: "gear" },
+  { name: "ガスボンベ", memo: "ガスコンロのガス", itemType: "consumable" }
 ];
 
 const PRESET_CAMPS = [
-  { id: "camp-keigamaru", name: "経ヶ丸オートキャンプ場", area: "岡山県井原市笹賀町", lat: 34.623, lng: 133.479, driveMinutes: 45, checkIn: "15:00", checkOut: "14:00", feeEstimate: 4500, powerFee: "+¥1,000", payment: "要確認", groundType: "芝", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "前日50%・当日100%", officialUrl: "https://www.ibarakankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "洗い場にお湯あり。大型遊具あり。電源追加料金は要確認。" },
-  { id: "camp-hiruzen", name: "蒜山高原キャンプ場", area: "岡山県真庭市蒜山上福田", lat: 35.308, lng: 133.668, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "芝/土", hotWater: true, shower: true, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "shower", "power", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.qkamura.or.jp/hiruzen/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "雪中キャンプ実績あり。周辺施設が充実。" },
-  { id: "camp-tamanoyu", name: "たまの湯キャンプ場", area: "岡山県玉野市築港5-4-1", lat: 34.4926, lng: 133.9522, driveMinutes: 95, checkIn: "15:00", checkOut: "10:00", feeEstimate: 5000, powerFee: "+¥1,000", payment: "カード決済のみ", groundType: "要確認", hotWater: false, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: false, carEntry: true, winterOpen: true, facilities: ["onsen", "power", "trash"], cancelPolicy: "7日〜4日前：30%\n3日〜前日：50%\n当日・無連絡：100%", officialUrl: "https://www.seto-tamanoyu.jp/camp-top/", napUrl: "https://www.nap-camp.com/okayama/14165", weatherCheckUrl: "", weatherUrl: "https://tenki.jp/leisure/camp/", siteMapPhoto: "", photos: [], isFavorite: false, isWish: true, isExcluded: false, rating: 4, checkedAt: "2026-12-26", memo: "入場料別（大人平日1,000円/休前日1,300円、小人平日500円/休前日800円）。滞在中は天然温泉たまの湯に入り放題。海沿いのため風の影響を受けやすい環境。ウォシュレット付トイレあり。" },
-  { id: "camp-tomsawyer", name: "トムソーヤ冒険村", area: "岡山県笠岡市美の浜", lat: 34.477, lng: 133.524, driveMinutes: 60, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.tomsawyer.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "家族での体験キャンプに使いやすい。" },
-  { id: "camp-yakage", name: "矢掛本陣憩いのキャンプ場", area: "岡山県小田郡矢掛町", lat: 34.633, lng: 133.596, driveMinutes: 55, checkIn: "13:00", checkOut: "11:00", feeEstimate: 4000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: false, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://yakage-kankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "アクセス良好。" },
-  { id: "camp-hoshikukan", name: "星空間オートキャンプ場", area: "岡山県井原市美星町", lat: 34.688, lng: 133.553, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "星空観察が魅力。" },
-  { id: "camp-bingo", name: "広島県立びんご運動公園オートキャンプ場", area: "広島県尾道市栗原町", lat: 34.432, lng: 133.199, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bingo-sports.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "近場で動きやすい。" },
-  { id: "camp-onomichi", name: "尾道市マリン・ユース・センター", area: "広島県尾道市向島町", lat: 34.377, lng: 133.214, driveMinutes: 45, checkIn: "14:00", checkOut: "10:00", feeEstimate: 4500, powerFee: "なし/要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: true, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 3, checkedAt: "2026-12-20", memo: "海辺のロケーション。" },
-  { id: "camp-ashida", name: "芦田湖オートキャンプ場", area: "広島県府中市諸毛町", lat: 34.597, lng: 133.257, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "福山から近い湖畔キャンプ場。" },
-  { id: "camp-yano", name: "矢野温泉公園四季の里", area: "広島県府中市上下町矢野", lat: 34.749, lng: 133.249, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "onsen", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉併設で冬も安心。" },
-  { id: "camp-bihoku", name: "国営備北丘陵公園備北オートビレッジ", area: "広島県庄原市三日市町", lat: 34.872, lng: 133.063, driveMinutes: 95, checkIn: "14:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "込み/要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bihokupark.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "設備水準が高くファミリー向け。" },
-  { id: "camp-onigadani", name: "ACN大鬼谷オートキャンプ場", area: "広島県庄原市高野町", lat: 35.025, lng: 133.058, driveMinutes: 115, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.onigadani.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "高規格で人気。" },
-  { id: "camp-sakugi", name: "江の川カヌー公園さくぎ", area: "広島県三次市作木町", lat: 34.937, lng: 132.811, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "川遊び・カヌー候補。" },
-  { id: "camp-takase", name: "鮎の里公園高瀬の湯", area: "広島県山県郡安芸太田町", lat: 34.614, lng: 132.273, driveMinutes: 155, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "場内", playground: false, carEntry: false, winterOpen: false, facilities: ["hot_water", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉近くでリフレッシュ。" },
-  { id: "camp-sawada", name: "大山リゾート 沢田ベース", area: "鳥取県西伯郡伯耆町", lat: 35.349, lng: 133.504, driveMinutes: 145, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "大山エリア候補。" },
-  { id: "camp-usagi", name: "出雲市うさぎ森林公園 夢の森うさぎ キャンプ村", area: "島根県出雲市佐田町", lat: 35.229, lng: 132.681, driveMinutes: 175, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "森の中のキャンプ村。" },
-  { id: "camp-shinji", name: "松江市宍道ふるさと森林公園", area: "島根県松江市宍道町", lat: 35.388, lng: 132.893, driveMinutes: 165, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "湖畔と森林の公園。" },
-  { id: "camp-mazeonoka", name: "まぜのおかオートキャンプ場", area: "徳島県海部郡海陽町", lat: 33.635, lng: 134.339, driveMinutes: 210, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.mazeonoka.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "四国方面の定番候補。" },
-  { id: "camp-setouchi-nf", name: "瀬戸内ナチュラルフィールド", area: "山口県周防大島町", lat: 33.903, lng: 132.275, driveMinutes: 135, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "瀬戸内ビュー候補。" },
-  { id: "camp-outdoorfun", name: "OutdoorFunキャンプフィールド", area: "香川県三豊市", lat: 34.185, lng: 133.658, driveMinutes: 95, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "香川エリア候補。" }
+  { id: "camp-keigamaru", name: "経ヶ丸オートキャンプ場", area: "岡山県井原市笹賀町", lat: 34.623, lng: 133.479, driveMinutes: 45, checkIn: "15:00", checkOut: "14:00", feeEstimate: 4500, powerFee: "+¥1,000", payment: "要確認", groundType: "芝", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "前日50%・当日100%", officialUrl: "https://www.ibarakankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "洗い場にお湯あり。大型遊具あり。電源追加料金は要確認。" },
+  { id: "camp-hiruzen", name: "蒜山高原キャンプ場", area: "岡山県真庭市蒜山上福田", lat: 35.308, lng: 133.668, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "芝/土", hotWater: true, shower: true, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "shower", "power", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.qkamura.or.jp/hiruzen/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: true, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "雪中キャンプ実績あり。周辺施設が充実。" },
+  { id: "camp-tamanoyu", name: "たまの湯キャンプ場", area: "岡山県玉野市築港5-4-1", lat: 34.4926, lng: 133.9522, driveMinutes: 95, checkIn: "15:00", checkOut: "10:00", feeEstimate: 5000, powerFee: "+¥1,000", payment: "カード決済のみ", groundType: "要確認", hotWater: false, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: false, carEntry: true, winterOpen: true, facilities: ["onsen", "power", "trash"], cancelPolicy: "7日〜4日前：30%\n3日〜前日：50%\n当日・無連絡：100%", officialUrl: "https://www.seto-tamanoyu.jp/camp-top/", napUrl: "https://www.nap-camp.com/okayama/14165", weatherCheckUrl: "", weatherUrl: "https://tenki.jp/leisure/camp/", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: true, isExcluded: false, rating: 4, checkedAt: "2026-12-26", memo: "入場料別（大人平日1,000円/休前日1,300円、小人平日500円/休前日800円）。滞在中は天然温泉たまの湯に入り放題。海沿いのため風の影響を受けやすい環境。ウォシュレット付トイレあり。" },
+  { id: "camp-tomsawyer", name: "トムソーヤ冒険村", area: "岡山県笠岡市美の浜", lat: 34.477, lng: 133.524, driveMinutes: 60, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.tomsawyer.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "家族での体験キャンプに使いやすい。" },
+  { id: "camp-yakage", name: "矢掛本陣憩いのキャンプ場", area: "岡山県小田郡矢掛町", lat: 34.633, lng: 133.596, driveMinutes: 55, checkIn: "13:00", checkOut: "11:00", feeEstimate: 4000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: false, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://yakage-kankou.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "アクセス良好。" },
+  { id: "camp-hoshikukan", name: "星空間オートキャンプ場", area: "岡山県井原市美星町", lat: 34.688, lng: 133.553, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "星空観察が魅力。" },
+  { id: "camp-bingo", name: "広島県立びんご運動公園オートキャンプ場", area: "広島県尾道市栗原町", lat: 34.432, lng: 133.199, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bingo-sports.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "近場で動きやすい。" },
+  { id: "camp-onomichi", name: "尾道市マリン・ユース・センター", area: "広島県尾道市向島町", lat: 34.377, lng: 133.214, driveMinutes: 45, checkIn: "14:00", checkOut: "10:00", feeEstimate: 4500, powerFee: "なし/要確認", payment: "要確認", groundType: "", hotWater: false, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: false, winterOpen: true, facilities: ["onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 3, checkedAt: "2026-12-20", memo: "海辺のロケーション。" },
+  { id: "camp-ashida", name: "芦田湖オートキャンプ場", area: "広島県府中市諸毛町", lat: 34.597, lng: 133.257, driveMinutes: 40, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "福山から近い湖畔キャンプ場。" },
+  { id: "camp-yano", name: "矢野温泉公園四季の里", area: "広島県府中市上下町矢野", lat: 34.749, lng: 133.249, driveMinutes: 65, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "場内", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "onsen", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉併設で冬も安心。" },
+  { id: "camp-bihoku", name: "国営備北丘陵公園備北オートビレッジ", area: "広島県庄原市三日市町", lat: 34.872, lng: 133.063, driveMinutes: 95, checkIn: "14:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "込み/要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.bihokupark.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "設備水準が高くファミリー向け。" },
+  { id: "camp-onigadani", name: "ACN大鬼谷オートキャンプ場", area: "広島県庄原市高野町", lat: 35.025, lng: 133.058, driveMinutes: 115, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.onigadani.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "高規格で人気。" },
+  { id: "camp-sakugi", name: "江の川カヌー公園さくぎ", area: "広島県三次市作木町", lat: 34.937, lng: 132.811, driveMinutes: 120, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "近隣", playground: false, carEntry: true, winterOpen: false, facilities: ["hot_water"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "川遊び・カヌー候補。" },
+  { id: "camp-takase", name: "鮎の里公園高瀬の湯", area: "広島県山県郡安芸太田町", lat: 34.614, lng: 132.273, driveMinutes: 155, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: false, toiletLevel: 2, onsen: "場内", playground: false, carEntry: false, winterOpen: false, facilities: ["hot_water", "onsen"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "温泉近くでリフレッシュ。" },
+  { id: "camp-sawada", name: "大山リゾート 沢田ベース", area: "鳥取県西伯郡伯耆町", lat: 35.349, lng: 133.504, driveMinutes: 145, checkIn: "13:00", checkOut: "11:00", feeEstimate: 8000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "大山エリア候補。" },
+  { id: "camp-usagi", name: "出雲市うさぎ森林公園 夢の森うさぎ キャンプ村", area: "島根県出雲市佐田町", lat: 35.229, lng: 132.681, driveMinutes: 175, checkIn: "13:00", checkOut: "11:00", feeEstimate: 6000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 2, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "森の中のキャンプ村。" },
+  { id: "camp-shinji", name: "松江市宍道ふるさと森林公園", area: "島根県松江市宍道町", lat: 35.388, lng: 132.893, driveMinutes: 165, checkIn: "13:00", checkOut: "11:00", feeEstimate: 5500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: false, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "湖畔と森林の公園。" },
+  { id: "camp-mazeonoka", name: "まぜのおかオートキャンプ場", area: "徳島県海部郡海陽町", lat: 33.635, lng: 134.339, driveMinutes: 210, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7500, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: true, carEntry: true, winterOpen: true, facilities: ["hot_water", "power", "playground"], cancelPolicy: "公式確認", officialUrl: "https://www.mazeonoka.jp/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 5, checkedAt: "2026-12-20", memo: "四国方面の定番候補。" },
+  { id: "camp-setouchi-nf", name: "瀬戸内ナチュラルフィールド", area: "山口県周防大島町", lat: 33.903, lng: 132.275, driveMinutes: 135, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "瀬戸内ビュー候補。" },
+  { id: "camp-outdoorfun", name: "OutdoorFunキャンプフィールド", area: "香川県三豊市", lat: 34.185, lng: 133.658, driveMinutes: 95, checkIn: "13:00", checkOut: "11:00", feeEstimate: 7000, powerFee: "要確認", payment: "要確認", groundType: "", hotWater: true, shower: false, power: true, toiletLevel: 3, onsen: "近隣", playground: false, carEntry: true, winterOpen: true, facilities: ["hot_water", "power"], cancelPolicy: "公式確認", officialUrl: "https://www.nap-camp.com/", napUrl: "https://www.nap-camp.com/", weatherCheckUrl: "", weatherUrl: "", weathernewsUrl: "", siteMapPhoto: "", photos: [], isFavorite: false, isWish: false, isExcluded: false, rating: 4, checkedAt: "2026-12-20", memo: "香川エリア候補。" }
 ];
 
 const NAV_ITEMS = [
@@ -89,6 +101,7 @@ const TIME_OPTIONS = Array.from({ length: 25 }, (_, i) => i * 5);
 
 const state = {
   tab: "home",
+  gearSubTab: "gear", // ★ "gear" | "consumable"
   db: null,
   camps: [], plans: [], templates: [], lists: [], logs: [],
   meta: {
@@ -211,8 +224,12 @@ function formatStayRange(startDateStr, nights = 1) {
   const fmt = (d) => `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[d.getDay()]}）`;
   return `${fmt(start)}〜${fmt(end)} ${stayNights}泊`;
 }
+/* ★ 買い出しリスト改善：「ちょっと良い肉」が分割されない区切りルール */
 function splitVoiceItems(text = "") {
-  return text.replace(/[、,，・／/]/g, " ").replace(/\s*(と|とか|あと|それから|、)\s*/g, " ").replace(/と$/g, "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  return String(text || "")
+    .split(/[、,，・／/\n]+|\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 function toiletLabel(level) {
   if (level === 3) return "綺麗";
@@ -228,6 +245,16 @@ function upsertById(arr, item) {
   const idx = arr.findIndex((x) => x.id === item.id);
   if (idx >= 0) arr[idx] = item;
   else arr.push(item);
+}
+function getSortedTemplates(itemType = "gear") {
+  return state.templates
+    .filter((t) => (t.itemType || "gear") === itemType)
+    .sort((a, b) => {
+      const ao = typeof a.order === "number" ? a.order : 99999;
+      const bo = typeof b.order === "number" ? b.order : 99999;
+      if (ao !== bo) return ao - bo;
+      return String(a.name || "").localeCompare(String(b.name || ""), "ja");
+    });
 }
 
 /* --- IndexedDB & Firestore 保存処理 --- */
@@ -441,6 +468,7 @@ function normalizeCamp(c) {
     groundType: c.groundType || "",
     weatherCheckUrl: c.weatherCheckUrl || "",
     weatherUrl: c.weatherUrl || "",
+    weathernewsUrl: c.weathernewsUrl || "",
     shower: Boolean(c.shower || facIds.includes("shower")),
     isWish: Boolean(c.isWish),
     facilities: facIds
@@ -458,6 +486,17 @@ function normalizePlan(p) {
     meals: (p.meals && typeof p.meals === "object") ? p.meals : {},
     selectedGears: Array.isArray(p.selectedGears) ? p.selectedGears : [],
     manualOverrides: p.manualOverrides || {}
+  };
+}
+function normalizeTemplate(t, fallbackIdx = 99999) {
+  return {
+    ...t,
+    name: normalizeGearName(t.name),
+    qty: "",
+    memo: t.memo || "",
+    photoUrl: t.photoUrl || "",
+    itemType: t.itemType === "consumable" ? "consumable" : "gear",
+    order: typeof t.order === "number" ? t.order : fallbackIdx
   };
 }
 function isTypingInForm() { const ae = document.activeElement; return ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName); }
@@ -492,7 +531,7 @@ function initFirebaseSync() {
   /* ★ ギアが消えないマージ同期 */
   listen("templates", async (docs) => {
     const map = new Map(state.templates.map((t) => [t.id, t]));
-    docs.forEach((d) => map.set(d.id, { ...d, name: normalizeGearName(d.name), qty: "", photoUrl: d.photoUrl || "" }));
+    docs.forEach((d, idx) => map.set(d.id, normalizeTemplate(d, idx)));
     state.templates = Array.from(map.values());
     for (const d of state.templates) await putLocal("templates", d);
     if (!isTypingInForm()) render();
@@ -530,13 +569,22 @@ async function init() {
   for (const c of state.camps) await putLocal("camps", c);
 
   state.plans = plans.map(normalizePlan);
-  state.templates = templates.map((t) => ({ ...t, name: normalizeGearName(t.name), qty: "", photoUrl: t.photoUrl || "" }));
+  state.templates = templates.map((t, i) => normalizeTemplate(t, i));
   state.lists = Array.from(new Map(lists.map((d) => [d.id, d])).values());
   state.logs = Array.from(new Map(logs.map((d) => [d.id, d])).values()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   const savedMeta = metaRows.find((r) => r.id === "settings");
   if (savedMeta) state.meta = { ...state.meta, ...savedMeta };
   if (state.templates.length === 0) {
-    const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({ id: `gear-${i + 1}`, name: t.name, qty: "", memo: t.memo, photoUrl: "", checked: false }));
+    const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({
+      id: `gear-${i + 1}`,
+      name: t.name,
+      qty: "",
+      memo: t.memo || "",
+      photoUrl: "",
+      itemType: t.itemType || "gear",
+      order: i,
+      checked: false
+    }));
     for (const t of seeded) await putLocal("templates", t);
     state.templates = seeded;
   }
@@ -657,6 +705,7 @@ function renderHome(root) {
   const lat = camp?.lat ?? 34.4859; const lng = camp?.lng ?? 133.3623;
   const gmapUrl = buildGoogleMapsRouteUrl(`${campName} ${area}`, getPlanWaypoints(plan));
   const tenkiUrl = buildTenkiCampUrl(camp?.weatherUrl);
+  const wnUrl = (camp?.weathernewsUrl || "").trim();
 
   const facIds = camp ? getCampFacilityIds(camp) : [];
   const facIconsOnly = [
@@ -686,9 +735,12 @@ function renderHome(root) {
         <div class="muted" style="font-size:0.88rem;margin-bottom:2px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
         <p style="margin:2px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
         <div class="weather-box">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px;flex-wrap:wrap;">
             <div class="weather-title" style="margin:0;">🌤 現地の天気（前日〜日程）</div>
-            <a href="${esc(tenkiUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;font-weight:700;">tenki.jp ↗</a>
+            <div class="row" style="gap:8px;margin:0;">
+              <a href="${esc(tenkiUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;font-weight:700;">tenki.jp ↗</a>
+              ${wnUrl ? `<a href="${esc(wnUrl)}" target="_blank" rel="noopener" style="font-size:0.8rem;font-weight:700;">WN ↗</a>` : ""}
+            </div>
           </div>
           <div class="weather-body" id="homeWeather">読み込み中…</div>
         </div>
@@ -754,11 +806,17 @@ function openHomeGearChecklistModal(plan) {
 function openPlanGearSelectModal(plan) {
   const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
   const selectedIds = new Set((plan.selectedGears || []).map((g) => g.gearId));
+  const gearItems = getSortedTemplates("gear");
+  const consumableItems = getSortedTemplates("consumable");
+  const renderCheckList = (items) => items.map((g) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" class="plan-gear-sel" value="${esc(g.id)}" data-name="${esc(normalizeGearName(g.name))}" ${selectedIds.has(g.id) ? "checked" : ""}><span>${esc(normalizeGearName(g.name))}</span></label></div>`).join("");
+
   box.innerHTML = `
     <h3 style="margin:0 0 6px;">今回持っていくギアを選択</h3>
     <p class="muted" style="margin:0 0 10px;">チェックを入れたギアが「予定」画面のリストに表示されます。</p>
     <div style="max-height:55vh;overflow-y:auto;">
-      ${state.templates.length ? state.templates.map((g) => `<div class="list-item"><label class="row" style="margin:0;flex:1;gap:8px;"><input type="checkbox" class="plan-gear-sel" value="${esc(g.id)}" data-name="${esc(normalizeGearName(g.name))}" ${selectedIds.has(g.id) ? "checked" : ""}><span>${esc(normalizeGearName(g.name))}</span></label></div>`).join("") : `<p class="muted">マイギアにギアが登録されていません。</p>`}
+      <div class="muted" style="font-size:0.8rem;font-weight:700;margin:6px 0 2px;">🧰 ギア（${gearItems.length}点）</div>
+      ${gearItems.length ? renderCheckList(gearItems) : `<p class="muted">ギアが登録されていません。</p>`}
+      ${consumableItems.length ? `<div class="muted" style="font-size:0.8rem;font-weight:700;margin:10px 0 2px;">🧴 消耗品（${consumableItems.length}点）</div>${renderCheckList(consumableItems)}` : ""}
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm" id="savePlanGearsBtn">保存する</button><button type="button" class="btn btn-sm btn-outline" id="cancelPlanGearsBtn">閉じる</button></div>
   `;
@@ -778,7 +836,7 @@ function openPlanShoppingModal(plan) {
   box.innerHTML = `
     <h3 style="margin:0 0 6px;">🛒 今回の買い出し（残り${pending.length}点）</h3>
     <div class="row" style="margin-bottom:8px;">
-      <input id="modalShopName" placeholder="例：肉と魚とキャベツ（一括追加可）" style="flex:1;">
+      <input id="modalShopName" placeholder="例：ちょっと良い肉、キャベツ（Enterで追加）" style="flex:1;">
       <button type="button" class="btn btn-sm btn-outline" id="modalShopVoiceBtn">🎤</button>
       <button type="button" class="btn btn-sm" id="modalShopAddBtn">追加</button>
     </div>
@@ -787,6 +845,7 @@ function openPlanShoppingModal(plan) {
     <div class="row" style="margin-top:12px;"><button type="button" class="btn btn-sm btn-outline" id="closeModalShopBtn">閉じる</button></div>
   `;
   showModalClean(dlg, box);
+  const inputEl = document.getElementById("modalShopName");
   const addBatch = async (rawText) => {
     const names = splitVoiceItems(rawText); if (!names.length) return;
     for (const name of names) {
@@ -795,13 +854,21 @@ function openPlanShoppingModal(plan) {
       await putItem("lists", item);
     }
     await markChange(); openPlanShoppingModal(plan);
+    setTimeout(() => document.getElementById("modalShopName")?.focus(), 20);
   };
   document.getElementById("closeModalShopBtn").onclick = () => { dlg.close(); render(); };
-  document.getElementById("modalShopAddBtn").onclick = () => addBatch(document.getElementById("modalShopName").value);
+  document.getElementById("modalShopAddBtn").onclick = () => addBatch(inputEl.value);
+  /* ★ 改行（Enter）でそのまま追加（日本語変換確定のEnterは無視） */
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      addBatch(inputEl.value);
+    }
+  });
   const voiceBtn = document.getElementById("modalShopVoiceBtn");
   voiceBtn.onclick = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { alert("入力欄をタップしてiPhoneキーボードの音声入力で話してください。"); document.getElementById("modalShopName").focus(); return; }
+    if (!SR) { alert("入力欄をタップしてiPhoneキーボードの音声入力で話してください。"); inputEl.focus(); return; }
     const rec = new SR(); rec.lang = "ja-JP"; voiceBtn.textContent = "…";
     rec.onresult = async (e) => { voiceBtn.textContent = "🎤"; await addBatch(e.results[0][0].transcript); };
     rec.onerror = rec.onend = () => { voiceBtn.textContent = "🎤"; };
@@ -918,6 +985,7 @@ function openCampDetailModal(campId) {
   const c = state.camps.find((x) => x.id === campId); if (!c) return;
   const gmapUrl = buildGoogleMapsRouteUrl(`${c.name} ${c.area || ""}`);
   const tenkiUrl = buildTenkiCampUrl(c.weatherUrl);
+  const wnUrl = (c.weathernewsUrl || "").trim();
   const facIds = getCampFacilityIds(c);
   const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
   box.innerHTML = `
@@ -958,6 +1026,7 @@ function openCampDetailModal(campId) {
       ${c.napUrl ? `<a class="btn btn-sm btn-outline" href="${esc(c.napUrl)}" target="_blank" rel="noopener">なっぷ ↗</a>` : ""}
       ${c.weatherCheckUrl ? `<a class="btn btn-sm btn-outline" href="${esc(c.weatherCheckUrl)}" target="_blank" rel="noopener">キャンプ様子見 ↗</a>` : ""}
       <a class="btn btn-sm btn-outline" href="${esc(tenkiUrl)}" target="_blank" rel="noopener">tenki.jp ↗</a>
+      ${wnUrl ? `<a class="btn btn-sm btn-outline" href="${esc(wnUrl)}" target="_blank" rel="noopener">ウェザーニュース ↗</a>` : ""}
       <a class="btn btn-sm btn-outline" href="${gmapUrl}" target="_blank" rel="noopener">Googleマップ経路（自宅出発）</a>
     </div>
     <p class="muted" style="font-size:0.78rem;margin:10px 0 0;text-align:right;">最終更新日：${esc(c.checkedAt || "未記録")}</p>
@@ -1126,6 +1195,7 @@ function openCampEditModal(existing = null) {
       <label>なっぷURL<input id="mNap" value="${esc(c.napUrl || "")}"></label>
       <label>キャンプ様子見URL<input id="mWeatherCheckUrl" type="url" value="${esc(c.weatherCheckUrl || "")}" placeholder="気象チェックサイトなどのURL"></label>
       <label>tenki.jp キャンプ場URL<input id="mWeatherUrl" type="url" value="${esc(c.weatherUrl || "")}" placeholder="https://tenki.jp/leisure/camp/..."></label>
+      <label>ウェザーニュースURL<input id="mWeathernewsUrl" type="url" value="${esc(c.weathernewsUrl || "")}" placeholder="https://weathernews.jp/..."></label>
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="mSave">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="mCancel">閉じる</button></div>
   `;
@@ -1139,6 +1209,8 @@ function openCampEditModal(existing = null) {
     if (rawWeatherCheckUrl && !/^https?:\/\//i.test(rawWeatherCheckUrl)) { alert("キャンプ様子見URLは http:// または https:// から始まるURLを入力してください。"); return; }
     const rawWeatherUrl = box.querySelector("#mWeatherUrl").value.trim();
     if (rawWeatherUrl && !/^https?:\/\//i.test(rawWeatherUrl)) { alert("tenki.jp URLは http:// または https:// から始まるURLを入力してください。"); return; }
+    const rawWeathernewsUrl = box.querySelector("#mWeathernewsUrl").value.trim();
+    if (rawWeathernewsUrl && !/^https?:\/\//i.test(rawWeathernewsUrl)) { alert("ウェザーニュースURLは http:// または https:// から始まるURLを入力してください。"); return; }
     const selectedFac = Array.from(box.querySelectorAll(".mFac:checked")).map((el) => el.value);
     const todayStr = toLocalIsoDate();
     const payload = {
@@ -1169,6 +1241,7 @@ function openCampEditModal(existing = null) {
       napUrl: box.querySelector("#mNap").value.trim(),
       weatherCheckUrl: rawWeatherCheckUrl,
       weatherUrl: rawWeatherUrl,
+      weathernewsUrl: rawWeathernewsUrl,
       checkedAt: todayStr,
       siteMapPhoto: existing?.siteMapPhoto || "",
       photos: existing?.photos || [],
@@ -1305,18 +1378,33 @@ function renderPlan(root) {
 }
 
 /* ============================================================================
- * 4. マイギア画面（削除ボタンを枠線化して誤タップ防止）
+ * 4. マイギア画面（「ギア／消耗品」切替タブ＆↑↓並び替え対応）
  * ============================================================================ */
 function renderLists(root) {
-  const sorted = [...state.templates].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  const activeType = state.gearSubTab === "consumable" ? "consumable" : "gear";
+  const sorted = getSortedTemplates(activeType);
+  const gearCount = getSortedTemplates("gear").length;
+  const consumableCount = getSortedTemplates("consumable").length;
+
   root.innerHTML = `
     <div class="card">
-      <h2 style="margin:0 0 6px;">🧰 マイギア一覧（${sorted.length}点）</h2>
-      <p class="muted" style="margin:0 0 10px;">ここに持っているギアを登録しておくと、「計画」や「予定」から今回持っていくものだけを選んでチェックできます。</p>
-      <div class="row" style="margin-bottom:8px;"><input id="newGearName" placeholder="ギア名を追加（例：マルチグリドル）" style="flex:1;"><button type="button" class="btn btn-sm" id="addGearBtn">追加</button></div>
-      ${sorted.map((g) => `
+      <div class="row" style="gap:6px;margin-bottom:10px;">
+        <button type="button" class="btn btn-sm ${activeType === "gear" ? "" : "btn-outline"}" id="subTabGear" style="flex:1;">🧰 ギア（${gearCount}）</button>
+        <button type="button" class="btn btn-sm ${activeType === "consumable" ? "" : "btn-outline"}" id="subTabConsumable" style="flex:1;">🧴 消耗品（${consumableCount}）</button>
+      </div>
+      <h2 style="margin:0 0 6px;">${activeType === "gear" ? `🧰 マイギア一覧（${sorted.length}点）` : `🧴 消耗品リスト（${sorted.length}点）`}</h2>
+      <p class="muted" style="margin:0 0 10px;">${activeType === "gear" ? "定番の道具は上へ、あまり使わないものは下へ「↑ ↓」ボタンで自由に並び替えできます。" : "ガスボンベや紙コップ・ゴミ袋などの在庫リストとして管理できます。"}</p>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="newGearName" placeholder="${activeType === "gear" ? "ギア名を追加（例：マルチグリドル）" : "消耗品を追加（例：紙コップ・ゴミ袋）"}" style="flex:1;">
+        <button type="button" class="btn btn-sm" id="addGearBtn">追加</button>
+      </div>
+      ${sorted.length ? sorted.map((g, idx) => `
         <div class="list-item">
-          <div class="row" style="margin:0;flex:1;min-width:0;gap:8px;align-items:center;">
+          <div class="row" style="margin:0;flex:1;min-width:0;gap:6px;align-items:center;">
+            <div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0;">
+              <button type="button" class="btn btn-sm btn-outline" data-move-gear="${g.id}" data-dir="-1" style="padding:1px 6px;font-size:0.75rem;line-height:1.1;" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="btn btn-sm btn-outline" data-move-gear="${g.id}" data-dir="1" style="padding:1px 6px;font-size:0.75rem;line-height:1.1;" ${idx === sorted.length - 1 ? "disabled" : ""}>↓</button>
+            </div>
             ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${g.id}" alt="${esc(g.name)}">` : ""}
             <span style="word-break:break-word;">${esc(normalizeGearName(g.name))}</span>
           </div>
@@ -1326,15 +1414,44 @@ function renderLists(root) {
             <button type="button" class="btn btn-sm btn-outline" style="color:#b91c1c;border-color:#fca5a5;" data-del-gear="${g.id}">削除</button>
           </div>
         </div>
-      `).join("")}
+      `).join("") : `<p class="muted">まだ項目がありません。上の入力欄から追加してください。</p>`}
     </div>
   `;
-  document.getElementById("addGearBtn").onclick = async () => {
-    const name = normalizeGearName(document.getElementById("newGearName").value); if (!name) return;
-    const g = { id: uid("gear"), name, qty: "", memo: "", photoUrl: "", checked: false };
+
+  document.getElementById("subTabGear").onclick = () => { state.gearSubTab = "gear"; renderLists(root); };
+  document.getElementById("subTabConsumable").onclick = () => { state.gearSubTab = "consumable"; renderLists(root); };
+
+  const inputEl = document.getElementById("newGearName");
+  const addItem = async () => {
+    const name = normalizeGearName(inputEl.value); if (!name) return;
+    const maxOrder = sorted.reduce((m, x) => Math.max(m, typeof x.order === "number" ? x.order : 0), -1);
+    const g = { id: uid("gear"), name, qty: "", memo: "", photoUrl: "", itemType: activeType, order: maxOrder + 1, checked: false };
     upsertById(state.templates, g);
     await putItem("templates", g); await markChange(); renderLists(root);
   };
+  document.getElementById("addGearBtn").onclick = addItem;
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addItem(); }
+  });
+
+  root.querySelectorAll("[data-move-gear]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.moveGear;
+      const dir = Number(btn.dataset.dir);
+      const list = getSortedTemplates(activeType);
+      const idx = list.findIndex((x) => x.id === id);
+      const targetIdx = idx + dir;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= list.length) return;
+      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+      for (let i = 0; i < list.length; i++) {
+        list[i].order = i;
+        await putItem("templates", list[i]);
+      }
+      await markChange();
+      renderLists(root);
+    };
+  });
+
   root.querySelectorAll("[data-view-gear-photo]").forEach((img) => img.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();
     const g = state.templates.find((x) => x.id === img.dataset.viewGearPhoto); if (!g?.photoUrl) return;
@@ -1347,7 +1464,7 @@ function renderLists(root) {
   });
   root.querySelectorAll("[data-edit-gear]").forEach((b) => b.onclick = async () => {
     const g = state.templates.find((x) => x.id === b.dataset.editGear); if (!g) return;
-    const nextName = prompt("ギア名を編集", g.name); if (nextName === null || !nextName.trim()) return;
+    const nextName = prompt("名前を編集", g.name); if (nextName === null || !nextName.trim()) return;
     g.name = normalizeGearName(nextName); g.qty = ""; await putItem("templates", g); await markChange(); renderLists(root);
   });
   root.querySelectorAll("[data-del-gear]").forEach((b) => b.onclick = async () => {
@@ -1358,7 +1475,7 @@ function renderLists(root) {
 }
 
 /* ============================================================================
- * 5. 記録画面（説明文なし＆高画質1200px保存）
+ * 5. 記録画面（説明文なし＆高画質1200px保存＆写真1枚ずつ削除対応）
  * ============================================================================ */
 function renderLogs(root) {
   root.innerHTML = `
@@ -1384,7 +1501,24 @@ function openLogDetailModal(logId) {
     <div class="row" style="margin-top:14px;"><button type="button" class="btn btn-sm" id="editLogBtn">編集</button><button type="button" class="btn btn-sm btn-outline" style="color:#b91c1c;border-color:#fca5a5;" id="delLogBtn">削除</button><button type="button" class="btn btn-sm btn-outline" id="closeLogBtn">閉じる</button></div>
   `;
   showModalClean(dlg, box);
-  box.querySelectorAll(".zoomable-photo").forEach((img) => { img.onclick = (e) => { e.stopPropagation(); openLightbox(l.photos || [], { startIndex: Number(img.dataset.photoIdx || 0) }); }; });
+  /* ★ 写真拡大時に「🗑 削除」ボタンで1枚ずつ削除できる */
+  box.querySelectorAll(".zoomable-photo").forEach((img) => {
+    img.onclick = (e) => {
+      e.stopPropagation();
+      const target = state.logs.find((x) => x.id === logId); if (!target) return;
+      openLightbox(target.photos || [], {
+        startIndex: Number(img.dataset.photoIdx || 0),
+        onDelete: async (activeIdx) => {
+          if (!confirm("この写真を削除しますか？（投稿自体は残ります）")) return;
+          target.photos.splice(activeIdx, 1);
+          await putItem("logs", target);
+          await markChange();
+          render();
+          openLogDetailModal(logId);
+        }
+      });
+    };
+  });
   document.getElementById("closeLogBtn").onclick = () => dlg.close();
   document.getElementById("editLogBtn").onclick = () => openLogEditModal(l);
   document.getElementById("delLogBtn").onclick = async () => {
