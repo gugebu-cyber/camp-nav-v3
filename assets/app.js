@@ -1378,7 +1378,7 @@ function renderPlan(root) {
 }
 
 /* ============================================================================
- * 4. マイギア画面（シンプル1行レイアウト／長押し並び替え／初期リスト入替対応）
+ * 4. マイギア画面（シンプル1行／iPhone確実ドラッグ並び替え／消耗品ステータス）
  * ============================================================================ */
 function renderLists(root) {
   const activeType = state.gearSubTab === "consumable" ? "consumable" : "gear";
@@ -1392,21 +1392,27 @@ function renderLists(root) {
         <button type="button" class="btn btn-sm ${activeType === "gear" ? "" : "btn-outline"}" id="subTabGear" style="flex:1;">🧰 ギア（${gearCount}）</button>
         <button type="button" class="btn btn-sm ${activeType === "consumable" ? "" : "btn-outline"}" id="subTabConsumable" style="flex:1;">🧴 消耗品（${consumableCount}）</button>
       </div>
-      <div class="row" style="justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-        <h2 style="margin:0;">${activeType === "gear" ? `マイギア（${sorted.length}点）` : `消耗品（${sorted.length}点）`}</h2>
-        <button type="button" class="btn btn-sm btn-outline" id="resetDefaultGearsBtn" style="font-size:0.75rem;">🔄 初期25点＋消耗品に入れ替え</button>
-      </div>
-      <p class="muted" style="margin:0 0 10px;font-size:0.82rem;">左端の <strong>≡</strong> を押して上下にドラッグすると並び替えできます。写真・名前・削除は右端の「編集」から行えます。</p>
+      <h2 style="margin:0 0 6px;">${activeType === "gear" ? `マイギア（${sorted.length}点）` : `消耗品（${sorted.length}点）`}</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:0.82rem;">左端の <strong>≡</strong> を掴んで上下に動かすと並び替えできます。${activeType === "consumable" ? "右のステータスはタップで切替（OK→残少→要購入）。" : "写真・名前・メモ・削除は「編集」から行えます。"}</p>
       <div class="row" style="margin-bottom:10px;">
         <input id="newGearName" placeholder="${activeType === "gear" ? "ギア名を追加（例：マルチグリドル）" : "消耗品を追加（例：紙コップ・ゴミ袋）"}" style="flex:1;">
         <button type="button" class="btn btn-sm" id="addGearBtn">追加</button>
       </div>
       <div id="gearDragList" style="display:flex;flex-direction:column;">
         ${sorted.length ? sorted.map((g) => `
-          <div class="list-item gear-drag-row" data-gear-id="${esc(g.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,0.08);background:#fff;transition:transform 0.12s ease, box-shadow 0.12s ease;">
-            <span class="drag-handle" data-handle-for="${esc(g.id)}" title="ドラッグして並び替え" style="cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;font-size:1.2rem;color:#6b7280;padding:4px 6px;flex-shrink:0;">≡</span>
+          <div class="list-item gear-drag-row" data-gear-id="${esc(g.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,0.08);background:#fff;position:relative;">
+            <span class="drag-handle" style="cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-size:1.35rem;color:#6b7280;padding:8px 10px;margin:-4px 0;flex-shrink:0;display:flex;align-items:center;">≡</span>
             ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${esc(g.id)}" alt="${esc(g.name)}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">` : ""}
             <div style="flex:1;min-width:0;word-break:break-word;font-size:0.95rem;line-height:1.3;">${esc(normalizeGearName(g.name))}</div>
+            ${activeType === "consumable" ? (() => {
+              const st = g.stockStatus || "ok";
+              const cfg = st === "buy"
+                ? { label: "要購入", bg: "#fee2e2", color: "#b91c1c", border: "#fca5a5" }
+                : st === "low"
+                ? { label: "残少", bg: "#fef3c7", color: "#b45309", border: "#fcd34d" }
+                : { label: "OK", bg: "#dcfce7", color: "#15803d", border: "#86efac" };
+              return `<button type="button" class="btn btn-sm" data-cycle-stock="${esc(g.id)}" style="flex-shrink:0;padding:4px 8px;font-size:0.75rem;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};">${cfg.label}</button>`;
+            })() : ""}
             <button type="button" class="btn btn-sm btn-outline" data-open-gear-edit="${esc(g.id)}" style="flex-shrink:0;padding:4px 10px;">編集</button>
           </div>
         `).join("") : `<p class="muted">まだ項目がありません。上の入力欄から追加してください。</p>`}
@@ -1417,39 +1423,12 @@ function renderLists(root) {
   document.getElementById("subTabGear").onclick = () => { state.gearSubTab = "gear"; renderLists(root); };
   document.getElementById("subTabConsumable").onclick = () => { state.gearSubTab = "consumable"; renderLists(root); };
 
-  /* ★ 古い仮データを消して、初期25点＋消耗品1点に入れ替えるボタン */
-  document.getElementById("resetDefaultGearsBtn").onclick = async () => {
-    if (!confirm("現在登録されているマイギア・消耗品をすべて削除し、初期リスト（ギア25点＋消耗品1点：ガスボンベ）に入れ替えますか？")) return;
-    const oldIds = state.templates.map((t) => t.id);
-    for (const id of oldIds) {
-      await delItem("templates", id);
-    }
-    state.templates = [];
-    const seeded = DEFAULT_GEAR_ITEMS.map((t, i) => ({
-      id: `gear-${i + 1}`,
-      name: t.name,
-      qty: "",
-      memo: t.memo || "",
-      photoUrl: "",
-      itemType: t.itemType || "gear",
-      order: i,
-      checked: false
-    }));
-    for (const item of seeded) {
-      state.templates.push(item);
-      await putItem("templates", item);
-    }
-    await markChange();
-    renderLists(root);
-    alert("初期リスト（ギア25点＋消耗品1点）に入れ替えました！");
-  };
-
   /* 追加処理 */
   const inputEl = document.getElementById("newGearName");
   const addItem = async () => {
     const name = normalizeGearName(inputEl.value); if (!name) return;
     const maxOrder = sorted.reduce((m, x) => Math.max(m, typeof x.order === "number" ? x.order : 0), -1);
-    const g = { id: uid("gear"), name, qty: "", memo: "", photoUrl: "", itemType: activeType, order: maxOrder + 1, checked: false };
+    const g = { id: uid("gear"), name, qty: "", memo: "", photoUrl: "", itemType: activeType, order: maxOrder + 1, checked: false, stockStatus: "ok" };
     upsertById(state.templates, g);
     await putItem("templates", g); await markChange(); renderLists(root);
   };
@@ -1465,33 +1444,33 @@ function renderLists(root) {
     openLightbox(g.photoUrl, { onDelete: async () => { g.photoUrl = ""; await putItem("templates", g); await markChange(); renderLists(root); } });
   });
 
-  /* 右端の「編集」ボタン → モーダルを開く */
+  /* 編集モーダル */
   root.querySelectorAll("[data-open-gear-edit]").forEach((b) => {
     b.onclick = () => openGearEditModal(b.dataset.openGearEdit, root);
   });
 
-  /* ★ ≡ハンドルでのドラッグ＆ドロップ並び替え（スマホ・PC両対応） */
+  /* ★ 消耗品ステータス切替（OK → 残少 → 要購入 → OK） */
+  root.querySelectorAll("[data-cycle-stock]").forEach((btn) => {
+    btn.onclick = async () => {
+      const g = state.templates.find((x) => x.id === btn.dataset.cycleStock);
+      if (!g) return;
+      const cur = g.stockStatus || "ok";
+      g.stockStatus = cur === "ok" ? "low" : cur === "low" ? "buy" : "ok";
+      await putItem("templates", g);
+      await markChange();
+      renderLists(root);
+    };
+  });
+
+  /* ★ iPhone Safari完全対応のドラッグ＆ドロップ並び替え */
   const listEl = document.getElementById("gearDragList");
   if (listEl) {
     let draggingRow = null;
 
-    const persistOrder = async () => {
-      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row"));
-      for (let i = 0; i < rows.length; i++) {
-        const id = rows[i].dataset.gearId;
-        const target = state.templates.find((t) => t.id === id);
-        if (target && target.order !== i) {
-          target.order = i;
-          await putItem("templates", target);
-        }
-      }
-      await markChange();
-    };
-
     const getAfterElement = (y) => {
-      const candidates = Array.from(listEl.querySelectorAll(".gear-drag-row:not(.is-dragging)"));
+      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row:not(.is-dragging)"));
       let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
-      for (const el of candidates) {
+      for (const el of rows) {
         const box = el.getBoundingClientRect();
         const offset = y - box.top - box.height / 2;
         if (offset < 0 && offset > closest.offset) {
@@ -1501,44 +1480,79 @@ function renderLists(root) {
       return closest.element;
     };
 
+    const startDrag = (row) => {
+      draggingRow = row;
+      row.classList.add("is-dragging");
+      row.style.opacity = "0.75";
+      row.style.background = "#eef5f0";
+      row.style.boxShadow = "0 4px 12px rgba(0,0,0,0.18)";
+      row.style.zIndex = "20";
+    };
+
+    const moveDrag = (clientY) => {
+      if (!draggingRow) return;
+      const afterEl = getAfterElement(clientY);
+      if (afterEl == null) listEl.appendChild(draggingRow);
+      else listEl.insertBefore(draggingRow, afterEl);
+    };
+
+    const endDrag = async () => {
+      if (!draggingRow) return;
+      draggingRow.classList.remove("is-dragging");
+      draggingRow.style.opacity = "";
+      draggingRow.style.background = "#fff";
+      draggingRow.style.boxShadow = "";
+      draggingRow.style.zIndex = "";
+      draggingRow = null;
+
+      /* ローカルの順番を即時確定させてから同期保存（巻き戻り防止） */
+      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row"));
+      const updates = [];
+      for (let i = 0; i < rows.length; i++) {
+        const target = state.templates.find((t) => t.id === rows[i].dataset.gearId);
+        if (target && target.order !== i) {
+          target.order = i;
+          updates.push(target);
+        }
+      }
+      for (const item of updates) {
+        await putItem("templates", item);
+      }
+      if (updates.length) await markChange();
+    };
+
     listEl.querySelectorAll(".drag-handle").forEach((handle) => {
-      handle.addEventListener("pointerdown", (e) => {
-        const row = handle.closest(".gear-drag-row");
-        if (!row) return;
+      const row = handle.closest(".gear-drag-row");
+      if (!row) return;
+
+      /* スマホ用タッチ操作（scroll防止を強制） */
+      handle.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        draggingRow = row;
-        row.classList.add("is-dragging");
-        row.style.opacity = "0.7";
-        row.style.background = "#eef5f0";
-        row.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
-        row.style.zIndex = "10";
-        handle.setPointerCapture(e.pointerId);
+        startDrag(row);
+      }, { passive: false });
 
-        const onMove = (ev) => {
-          if (!draggingRow) return;
-          ev.preventDefault();
-          const afterEl = getAfterElement(ev.clientY);
-          if (afterEl == null) listEl.appendChild(draggingRow);
-          else listEl.insertBefore(draggingRow, afterEl);
+      handle.addEventListener("touchmove", (e) => {
+        if (!draggingRow) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        if (touch) moveDrag(touch.clientY);
+      }, { passive: false });
+
+      handle.addEventListener("touchend", () => endDrag());
+      handle.addEventListener("touchcancel", () => endDrag());
+
+      /* PC用マウス操作 */
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        startDrag(row);
+        const onMouseMove = (ev) => moveDrag(ev.clientY);
+        const onMouseUp = () => {
+          document.removeEventListener("mousemove", onMouseMove);
+          document.removeEventListener("mouseup", onMouseUp);
+          endDrag();
         };
-
-        const onUp = async () => {
-          if (!draggingRow) return;
-          draggingRow.classList.remove("is-dragging");
-          draggingRow.style.opacity = "";
-          draggingRow.style.background = "#fff";
-          draggingRow.style.boxShadow = "";
-          draggingRow.style.zIndex = "";
-          draggingRow = null;
-          handle.removeEventListener("pointermove", onMove);
-          handle.removeEventListener("pointerup", onUp);
-          handle.removeEventListener("pointercancel", onUp);
-          await persistOrder();
-        };
-
-        handle.addEventListener("pointermove", onMove);
-        handle.addEventListener("pointerup", onUp);
-        handle.addEventListener("pointercancel", onUp);
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
       });
     });
   }
