@@ -831,6 +831,17 @@ function openPlanGearSelectModal(plan) {
 
 function openPlanShoppingModal(plan) {
   const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
+  /* ★ 「残少」「要購入」の消耗品を買い出しリストへ自動追加（重複防止付き） */
+  const needBuy = state.templates.filter((t) => (t.itemType || "gear") === "consumable" && (t.stockStatus === "low" || t.stockStatus === "buy"));
+  needBuy.forEach((c) => {
+    const label = `${c.name}${c.stockStatus === "buy" ? "（要購入）" : "（残少）"}`;
+    const exists = state.lists.some((l) => l.planId === plan.id && l.kind === "shopping" && String(l.name || "").startsWith(c.name));
+    if (!exists) {
+      const item = { id: uid("item"), planId: plan.id, kind: "shopping", category: "消耗品", name: label, qty: "1", checked: false };
+      upsertById(state.lists, item);
+      putItem("lists", item);
+    }
+  });
   const rows = state.lists.filter((l) => l.planId === plan.id && l.kind === "shopping");
   const pending = rows.filter((r) => !r.checked); const done = rows.filter((r) => r.checked);
   box.innerHTML = `
