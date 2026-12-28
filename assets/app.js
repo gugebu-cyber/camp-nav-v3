@@ -640,6 +640,8 @@ function computeSchedule(plan) {
 }
 function render() {
   const root = document.getElementById("viewRoot"); if (!root) return;
+  const banner = document.getElementById("backupBanner");
+  if (banner) banner.classList.toggle("hidden", state.tab !== "home");
   if (state.tab === "home") renderHome(root);
   if (state.tab === "camps") renderCamps(root);
   if (state.tab === "plan") renderPlan(root);
