@@ -354,14 +354,16 @@ function openLightbox(srcOrList, options = {}) {
     const hasMulti = list.length > 1;
     let scale = 1, tx = 0, ty = 0;
 
-    dlg.innerHTML = `
+        dlg.innerHTML = `
+      ${options.title ? `<div style="color:#fff;font-size:1.05rem;font-weight:800;text-align:center;margin-bottom:4px;padding:0 12px;">${esc(options.title)}</div>` : ""}
       ${hasMulti ? `<div style="color:#fff;font-size:0.9rem;font-weight:700;opacity:0.9;">${currentIndex + 1} / ${list.length}</div>` : ""}
       <div style="color:#fff;font-size:0.75rem;opacity:0.75;margin-bottom:4px;">2本指で拡大・縮小できます</div>
-      <div id="lbStage" style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-width:96vw;height:70vh;overflow:hidden;touch-action:none;">
+      <div id="lbStage" style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-width:96vw;height:66vh;overflow:hidden;touch-action:none;">
         ${hasMulti ? `<button type="button" id="lbPrevBtn" style="position:absolute;left:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">‹</button>` : ""}
         ${currentSrc ? `<img id="lbMainImg" src="${currentSrc}" alt="拡大写真" style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;transition:transform 0.05s linear;touch-action:none;user-select:none;-webkit-user-select:none;">` : `<div class="cover-placeholder" style="color:#fff;">写真は未設定です</div>`}
         ${hasMulti ? `<button type="button" id="lbNextBtn" style="position:absolute;right:4px;z-index:2;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:999px;width:40px;height:40px;font-size:1.4rem;cursor:pointer;">›</button>` : ""}
       </div>
+      ${options.memo ? `<div style="color:#f3f4f6;font-size:0.85rem;text-align:center;margin:6px 12px 2px;padding:6px 10px;background:rgba(255,255,255,0.12);border-radius:8px;max-width:92vw;white-space:pre-wrap;line-height:1.4;">${esc(options.memo)}</div>` : ""}
       <div class="lightbox-actions">
         ${options.onReplace ? `<label class="btn btn-sm">📷 変更<input type="file" id="lbReplaceInput" accept="image/*" hidden></label>` : ""}
         ${options.onDelete && currentSrc ? `<button type="button" class="btn btn-sm btn-danger" id="lbDeleteBtn">🗑 削除</button>` : ""}
