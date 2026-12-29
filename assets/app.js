@@ -497,7 +497,7 @@ function normalizeTemplate(t, fallbackIdx = 99999) {
     qty: "",
     memo: t.memo || "",
     photoUrl: t.photoUrl || "",
-    itemType: t.itemType === "consumable" ? "consumable" : "gear",
+    itemType: ["gear", "consumable", "packing"].includes(t.itemType) ? t.itemType : "gear",
     order: typeof t.order === "number" ? t.order : fallbackIdx
   };
 }
