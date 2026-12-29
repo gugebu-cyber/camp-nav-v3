@@ -928,7 +928,21 @@ function openPlanShoppingModal(plan) {
   box.querySelectorAll("[data-mshop-chk]").forEach((cb) => {
     cb.onchange = async () => {
       const item = state.lists.find((x) => x.id === cb.dataset.mshopChk); if (!item) return;
-      item.checked = cb.checked; await putItem("lists", item); await markChange(); openPlanShoppingModal(plan);
+      item.checked = cb.checked;
+      await putItem("lists", item);
+      /* ★ 購入済みにしたら「持ち物」へ自動追加（重複防止＆（要購入）（残少）を自動カット） */
+      if (item.checked) {
+        const cleanName = String(item.name || "").replace(/[（(](要購入|残少)[）)]/g, "").trim();
+        const exists = state.templates.some((t) => t.itemType === "packing" && t.name === cleanName);
+        if (cleanName && !exists) {
+          const maxOrder = state.templates.filter((t) => t.itemType === "packing").reduce((m, x) => Math.max(m, typeof x.order === "number" ? x.order : 0), -1);
+          const packItem = { id: uid("pack"), name: cleanName, qty: "", memo: "", photoUrl: "", itemType: "packing", order: maxOrder + 1, checked: false, stockStatus: "ok" };
+          upsertById(state.templates, packItem);
+          await putItem("templates", packItem);
+        }
+      }
+      await markChange();
+      openPlanShoppingModal(plan);
     };
   });
   box.querySelectorAll("[data-mshop-del]").forEach((b) => {
