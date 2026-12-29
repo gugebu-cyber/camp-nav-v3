@@ -1427,7 +1427,224 @@ function renderPlan(root) {
   document.getElementById("savePlanBtn").onclick = async () => { syncLive(); await putItem("plans", plan); await markChange(); state.tab = "home"; setupBottomNav(); render(); window.scrollTo({ top: 0, behavior: "instant" }); };
   document.getElementById("resetOvBtn").onclick = async () => { plan.manualOverrides = {}; await putItem("plans", plan); await markChange(); renderPlan(root); };
 }
+/* ============================================================================
+ * 4. マイギア画面（3タブ：ギア／消耗品／持ち物・写真拡大に名前とメモ渡し）
+ * ============================================================================ */
+function renderLists(root) {
+  const activeType = ["gear", "consumable", "packing"].includes(state.gearSubTab) ? state.gearSubTab : "gear";
+  const sorted = getSortedTemplates(activeType);
+  const gearCount = getSortedTemplates("gear").length;
+  const consumableCount = getSortedTemplates("consumable").length;
+  const packingItems = getSortedTemplates("packing");
+  const packingCount = packingItems.length;
 
+  const isPacking = activeType === "packing";
+  const pendingPack = isPacking ? packingItems.filter((x) => !x.checked) : [];
+  const donePack = isPacking ? packingItems.filter((x) => x.checked) : [];
+
+  const placeholderText = activeType === "gear"
+    ? "ギア名を追加（例：マルチグリドル）"
+    : activeType === "consumable"
+    ? "消耗品を追加（例：紙コップ・ゴミ袋）"
+    : "持ち物を追加（例：塩コショウ、毛布）";
+
+  const renderPackingRow = (g, checked) => `
+    <div class="list-item" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,0.08);background:#fff;">
+      <label class="row" style="margin:0;flex:1;min-width:0;gap:8px;">
+        <input type="checkbox" data-pack-chk="${esc(g.id)}" ${checked ? "checked" : ""}>
+        <span class="${checked ? "checked-text" : ""}" style="word-break:break-word;font-size:0.95rem;">${esc(g.name)}</span>
+      </label>
+      <button type="button" class="btn btn-sm btn-outline" data-pack-del="${esc(g.id)}" style="flex-shrink:0;padding:4px 8px;color:#b91c1c;border-color:#fca5a5;">削除</button>
+    </div>
+  `;
+
+  root.innerHTML = `
+    <div class="card">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:10px;">
+        <button type="button" class="btn btn-sm ${activeType === "gear" ? "" : "btn-outline"}" id="subTabGear" style="padding:6px 2px;font-size:0.78rem;">🧰 ギア(${gearCount})</button>
+        <button type="button" class="btn btn-sm ${activeType === "consumable" ? "" : "btn-outline"}" id="subTabConsumable" style="padding:6px 2px;font-size:0.78rem;">🧴 消耗品(${consumableCount})</button>
+        <button type="button" class="btn btn-sm ${activeType === "packing" ? "" : "btn-outline"}" id="subTabPacking" style="padding:6px 2px;font-size:0.78rem;">🎒 持ち物(${packingCount})</button>
+      </div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+        <h2 style="margin:0;font-size:1.1rem;">${activeType === "gear" ? `マイギア（${sorted.length}点）` : activeType === "consumable" ? `消耗品（${sorted.length}点）` : `持ち物（残り${pendingPack.length}点）`}</h2>
+        ${isPacking && donePack.length ? `<button type="button" class="btn btn-sm btn-outline" id="clearDonePackingBtn" style="font-size:0.75rem;color:#b91c1c;border-color:#fca5a5;padding:4px 8px;">チェック済みを整理</button>` : ""}
+      </div>
+      <p class="muted" style="margin:0 0 10px;font-size:0.82rem;">
+        ${isPacking
+          ? "家にある調味料・鍋・毛布や、買い出しで買ったものが自動で入ります。準備したらチェックして下へ移動。"
+          : `左端の <strong>≡</strong> を掴んで並び替えできます。${activeType === "consumable" ? "右のステータスはタップで切替（OK→残少→要購入）。" : "写真タップで拡大（名前・メモ表示）。"}`}
+      </p>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="newGearName" placeholder="${placeholderText}" style="flex:1;">
+        <button type="button" class="btn btn-sm" id="addGearBtn">追加</button>
+      </div>
+      ${isPacking ? `
+        <div id="packingListWrap">
+          ${pendingPack.length ? pendingPack.map((g) => renderPackingRow(g, false)).join("") : `<p class="muted">${packingCount ? "🎉 すべての持ち物を準備済みです！" : "まだ持ち物がありません。上の入力欄や買い出しリストから追加されます。"}</p>`}
+          ${donePack.length ? `<details style="margin-top:10px;"><summary class="muted" style="cursor:pointer;">準備済み（${donePack.length}点）</summary>${donePack.map((g) => renderPackingRow(g, true)).join("")}</details>` : ""}
+        </div>
+      ` : `
+        <div id="gearDragList" style="display:flex;flex-direction:column;">
+          ${sorted.length ? sorted.map((g) => `
+            <div class="list-item gear-drag-row" data-gear-id="${esc(g.id)}" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,0.08);background:#fff;position:relative;">
+              <span class="drag-handle" style="cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-size:1.35rem;color:#6b7280;padding:8px 10px;margin:-4px 0;flex-shrink:0;display:flex;align-items:center;">≡</span>
+              ${g.photoUrl ? `<img src="${g.photoUrl}" class="gear-thumb" data-view-gear-photo="${esc(g.id)}" alt="${esc(g.name)}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">` : ""}
+              <div style="flex:1;min-width:0;word-break:break-word;font-size:0.95rem;line-height:1.3;">${esc(normalizeGearName(g.name))}</div>
+              ${activeType === "consumable" ? (() => {
+                const st = g.stockStatus || "ok";
+                const cfg = st === "buy"
+                  ? { label: "要購入", bg: "#fee2e2", color: "#b91c1c", border: "#fca5a5" }
+                  : st === "low"
+                  ? { label: "残少", bg: "#fef3c7", color: "#b45309", border: "#fcd34d" }
+                  : { label: "OK", bg: "#dcfce7", color: "#15803d", border: "#86efac" };
+                return `<button type="button" class="btn btn-sm" data-cycle-stock="${esc(g.id)}" style="flex-shrink:0;padding:4px 8px;font-size:0.75rem;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};">${cfg.label}</button>`;
+              })() : ""}
+              <button type="button" class="btn btn-sm btn-outline" data-open-gear-edit="${esc(g.id)}" style="flex-shrink:0;padding:4px 10px;">編集</button>
+            </div>
+          `).join("") : `<p class="muted">まだ項目がありません。上の入力欄から追加してください。</p>`}
+        </div>
+      `}
+    </div>
+  `;
+
+  document.getElementById("subTabGear").onclick = () => { state.gearSubTab = "gear"; renderLists(root); };
+  document.getElementById("subTabConsumable").onclick = () => { state.gearSubTab = "consumable"; renderLists(root); };
+  document.getElementById("subTabPacking").onclick = () => { state.gearSubTab = "packing"; renderLists(root); };
+
+  /* 追加処理 */
+  const inputEl = document.getElementById("newGearName");
+  const addItem = async () => {
+    const name = normalizeGearName(inputEl.value); if (!name) return;
+    const maxOrder = sorted.reduce((m, x) => Math.max(m, typeof x.order === "number" ? x.order : 0), -1);
+    const g = { id: uid(isPacking ? "pack" : "gear"), name, qty: "", memo: "", photoUrl: "", itemType: activeType, order: maxOrder + 1, checked: false, stockStatus: "ok" };
+    upsertById(state.templates, g);
+    await putItem("templates", g); await markChange(); renderLists(root);
+  };
+  document.getElementById("addGearBtn").onclick = addItem;
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addItem(); }
+  });
+
+  if (isPacking) {
+    /* 持ち物チェック切替 */
+    root.querySelectorAll("[data-pack-chk]").forEach((cb) => {
+      cb.onchange = async () => {
+        const g = state.templates.find((x) => x.id === cb.dataset.packChk);
+        if (!g) return;
+        g.checked = cb.checked;
+        await putItem("templates", g); await markChange(); renderLists(root);
+      };
+    });
+    /* 持ち物個別削除 */
+    root.querySelectorAll("[data-pack-del]").forEach((btn) => {
+      btn.onclick = async () => {
+        await delItem("templates", btn.dataset.packDel);
+        state.templates = state.templates.filter((x) => x.id !== btn.dataset.packDel);
+        await markChange(); renderLists(root);
+      };
+    });
+    /* チェック済みを一括整理 */
+    const clearBtn = document.getElementById("clearDonePackingBtn");
+    if (clearBtn) {
+      clearBtn.onclick = async () => {
+        if (!confirm(`準備済み（チェック済み）の ${donePack.length} 点をまとめて削除しますか？`)) return;
+        for (const item of donePack) await delItem("templates", item.id);
+        const delIds = new Set(donePack.map((x) => x.id));
+        state.templates = state.templates.filter((x) => !delIds.has(x.id));
+        await markChange(); renderLists(root);
+      };
+    }
+    return;
+  }
+
+  /* 写真サムネイル拡大（★ 名前・メモを表示） */
+  root.querySelectorAll("[data-view-gear-photo]").forEach((img) => img.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const g = state.templates.find((x) => x.id === img.dataset.viewGearPhoto); if (!g?.photoUrl) return;
+    openLightbox(g.photoUrl, {
+      title: normalizeGearName(g.name),
+      memo: g.memo || "",
+      onDelete: async () => { g.photoUrl = ""; await putItem("templates", g); await markChange(); renderLists(root); }
+    });
+  });
+
+  /* 編集モーダル */
+  root.querySelectorAll("[data-open-gear-edit]").forEach((b) => {
+    b.onclick = () => openGearEditModal(b.dataset.openGearEdit, root);
+  });
+
+  /* 消耗品ステータス切替 */
+  root.querySelectorAll("[data-cycle-stock]").forEach((btn) => {
+    btn.onclick = async () => {
+      const g = state.templates.find((x) => x.id === btn.dataset.cycleStock);
+      if (!g) return;
+      const cur = g.stockStatus || "ok";
+      g.stockStatus = cur === "ok" ? "low" : cur === "low" ? "buy" : "ok";
+      await putItem("templates", g); await markChange(); renderLists(root);
+    };
+  });
+
+  /* ドラッグ＆ドロップ並び替え */
+  const listEl = document.getElementById("gearDragList");
+  if (listEl) {
+    let draggingRow = null;
+    const getAfterElement = (y) => {
+      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row:not(.is-dragging)"));
+      let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+      for (const el of rows) {
+        const box = el.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) closest = { offset, element: el };
+      }
+      return closest.element;
+    };
+    const startDrag = (row) => {
+      draggingRow = row;
+      row.classList.add("is-dragging");
+      row.style.opacity = "0.75";
+      row.style.background = "#eef5f0";
+      row.style.boxShadow = "0 4px 12px rgba(0,0,0,0.18)";
+      row.style.zIndex = "20";
+    };
+    const moveDrag = (clientY) => {
+      if (!draggingRow) return;
+      const afterEl = getAfterElement(clientY);
+      if (afterEl == null) listEl.appendChild(draggingRow);
+      else listEl.insertBefore(draggingRow, afterEl);
+    };
+    const endDrag = async () => {
+      if (!draggingRow) return;
+      draggingRow.classList.remove("is-dragging");
+      draggingRow.style.opacity = "";
+      draggingRow.style.background = "#fff";
+      draggingRow.style.boxShadow = "";
+      draggingRow.style.zIndex = "";
+      draggingRow = null;
+      const rows = Array.from(listEl.querySelectorAll(".gear-drag-row"));
+      const updates = [];
+      for (let i = 0; i < rows.length; i++) {
+        const target = state.templates.find((t) => t.id === rows[i].dataset.gearId);
+        if (target && target.order !== i) { target.order = i; updates.push(target); }
+      }
+      for (const item of updates) await putItem("templates", item);
+      if (updates.length) await markChange();
+    };
+    listEl.querySelectorAll(".drag-handle").forEach((handle) => {
+      const row = handle.closest(".gear-drag-row"); if (!row) return;
+      handle.addEventListener("touchstart", (e) => { e.preventDefault(); startDrag(row); }, { passive: false });
+      handle.addEventListener("touchmove", (e) => { if (!draggingRow) return; e.preventDefault(); const t = e.touches[0]; if (t) moveDrag(t.clientY); }, { passive: false });
+      handle.addEventListener("touchend", () => endDrag());
+      handle.addEventListener("touchcancel", () => endDrag());
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault(); startDrag(row);
+        const onMouseMove = (ev) => moveDrag(ev.clientY);
+        const onMouseUp = () => { document.removeEventListener("mousemove", onMouseMove); document.removeEventListener("mouseup", onMouseUp); endDrag(); };
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+      });
+    });
+  }
+}
 /* ============================================================================
  * 4. マイギア画面（シンプル1行／iPhone確実ドラッグ並び替え／消耗品ステータス）
  * ============================================================================ */
