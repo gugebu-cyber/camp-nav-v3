@@ -698,7 +698,7 @@ function getPlanWaypoints(plan) {
 }
 
 /* ============================================================================
- * 1. 予定（旧ホーム）画面 — 次回のキャンプ専用ボード
+ * 1. 予定（旧ホーム）画面 — プロ目線の優先度順＆リンク整理版
  * ============================================================================ */
 function renderHome(root) {
   const plan = state.plans.find((p) => p.id === state.selectedPlanId) || state.plans[0];
@@ -707,7 +707,8 @@ function renderHome(root) {
   const campName = plan?.campName || camp?.name || plan?.title || "未設定";
   const area = plan?.area || camp?.area || "";
   const lat = camp?.lat ?? 34.4859; const lng = camp?.lng ?? 133.3623;
-  const gmapUrl = buildGoogleMapsRouteUrl(`${campName} ${area}`, getPlanWaypoints(plan));
+  const gmapHomeUrl = buildGoogleMapsRouteUrl(`${campName} ${area}`, getPlanWaypoints(plan));
+  const gmapNowUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${campName} ${area}`)}&travelmode=driving`;
   const tenkiUrl = buildTenkiCampUrl(camp?.weatherUrl);
   const wnUrl = (camp?.weathernewsUrl || "").trim();
 
@@ -727,8 +728,15 @@ function renderHome(root) {
   const remainGears = selectedGears.filter((g) => !g.checked).length;
   const planShopping = state.lists.filter((l) => l.planId === plan?.id && l.kind === "shopping");
   const remainShop = planShopping.filter((l) => !l.checked).length;
+  const packingItems = state.templates.filter((t) => t.itemType === "packing");
+  const remainPacking = packingItems.filter((t) => !t.checked).length;
+
   const mealSlots = plan ? getMealSlots(plan.nights || 1) : [];
   const filledMeals = mealSlots.map((s) => ({ label: s.label, val: (plan?.meals?.[s.key] || "").trim() })).filter((m) => m.val);
+
+  const badgeStyle = (remain) => remain === 0
+    ? "background:#dcfce7;color:#15803d;border:1px solid #86efac;"
+    : "background:#fff;color:#1f2937;border:1px solid #d1d5db;";
 
   root.innerHTML = `
     <div class="card" style="border-left:5px solid #2d5a43;padding-top:12px;">
@@ -738,6 +746,24 @@ function renderHome(root) {
         </div>
         <div class="muted" style="font-size:0.88rem;margin-bottom:2px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
         <p style="margin:2px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
+
+        <!-- ★ 準備状況3ボタン（最上部で1タップ確認） -->
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;">
+          <button type="button" class="btn btn-sm" id="homeGearCheckBtn" style="padding:8px 4px;font-size:0.78rem;display:flex;flex-direction:column;align-items:center;gap:2px;${badgeStyle(remainGears)}">
+            <span>🧰 ギア</span>
+            <strong style="font-size:0.85rem;">${remainGears === 0 && selectedGears.length ? "✔ 完了" : `残${remainGears}`}</strong>
+          </button>
+          <button type="button" class="btn btn-sm" id="homeShopCheckBtn" style="padding:8px 4px;font-size:0.78rem;display:flex;flex-direction:column;align-items:center;gap:2px;${badgeStyle(remainShop)}">
+            <span>🛒 買出</span>
+            <strong style="font-size:0.85rem;">${remainShop === 0 && planShopping.length ? "✔ 完了" : `残${remainShop}`}</strong>
+          </button>
+          <button type="button" class="btn btn-sm" id="homePackingCheckBtn" style="padding:8px 4px;font-size:0.78rem;display:flex;flex-direction:column;align-items:center;gap:2px;${badgeStyle(remainPacking)}">
+            <span>🎒 持物</span>
+            <strong style="font-size:0.85rem;">${remainPacking === 0 && packingItems.length ? "✔ 完了" : `残${remainPacking}`}</strong>
+          </button>
+        </div>
+
+        <!-- ★ 天気枠（tenki.jp / WN / 様子見を集約） -->
         <div class="weather-box">
           <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px;flex-wrap:wrap;">
             <div class="weather-title" style="margin:0;">🌤 現地の天気（前日〜日程）</div>
@@ -747,7 +773,10 @@ function renderHome(root) {
             </div>
           </div>
           <div class="weather-body" id="homeWeather">読み込み中…</div>
+          ${camp?.weatherCheckUrl ? `<a class="btn btn-sm btn-outline" href="${esc(camp.weatherCheckUrl)}" target="_blank" rel="noopener" style="width:100%;margin-top:6px;text-align:center;">📹 キャンプ様子見 ↗</a>` : ""}
         </div>
+
+        <!-- ★ 出発目安・ルート枠（自宅から／現在地からの2ボタン） -->
         <div class="highlight-box">
           <div class="schedule-row"><span>出発目安${sch.isManual ? "（手動）" : "（余裕あり）"}</span><span class="schedule-time">${sch.depart}</span></div>
           <div class="${sch.isLate ? "limit-warn" : "muted"}">最終出発リミット（直行）：${sch.limitDepart} ${sch.isLate ? "⚠ 遅刻注意" : ""}</div>
@@ -755,9 +784,17 @@ function renderHome(root) {
             <span>ルート目安（合計）</span>
             <strong>約${sch.totalRouteMin}分</strong>
           </div>
-          <div class="muted" style="font-size:0.8rem;">移動${sch.drive}分 / 朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}</div>
+          <div class="muted" style="font-size:0.8rem;margin-bottom:8px;">移動${sch.drive}分 / 朝+${sch.bakery}分 / 昼+${sch.lunch}分${sch.extra ? ` / 他+${sch.extra}分` : ""}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <a class="btn btn-sm btn-outline" href="${gmapHomeUrl}" target="_blank" rel="noopener" style="text-align:center;font-size:0.8rem;">🏠 自宅から経路 ↗</a>
+            <a class="btn btn-sm btn-outline" href="${gmapNowUrl}" target="_blank" rel="noopener" style="text-align:center;font-size:0.8rem;">📍 現在地から ↗</a>
+          </div>
         </div>
-        <div class="detail-list">
+
+        ${filledMeals.length ? `<div class="memo-box" style="margin-top:8px;"><div class="memo-box-title">🍳 キャンプ飯メモ</div>${filledMeals.map((m) => `<div class="schedule-row" style="font-size:0.9rem;"><span class="muted">${esc(m.label)}</span><strong>${esc(m.val)}</strong></div>`).join("")}</div>` : ""}
+        <div class="memo-box" style="margin-top:8px;"><div class="memo-box-title">📝 我が家メモ（今回の計画）</div><p>${esc(plan.familyMemo || "メモなし")}</p></div>
+
+        <div class="detail-list" style="margin-top:8px;">
           <div class="detail-row"><span class="detail-key">IN / OUT</span><span class="detail-val"><strong>${esc(plan.checkIn || "13:00")} / ${esc(plan.checkOut || "11:00")}</strong></span></div>
           <div class="detail-row"><span class="detail-key">トータル料金</span><span class="detail-val"><strong>¥${totalPrice.toLocaleString()}</strong>${plan.addPower ? `（電源含）` : ""}</span></div>
           <div class="detail-row"><span class="detail-key">支払い</span><span class="detail-val">${esc(camp?.payment || "要確認")}</span></div>
@@ -767,14 +804,6 @@ function renderHome(root) {
           <div class="memo-box-title">📋 キャンセル料</div>
           <p style="white-space:pre-wrap;font-size:0.88rem;line-height:1.45;margin:0;">${esc(plan.cancelPolicy || "要確認")}</p>
         </div>
-        ${filledMeals.length ? `<div class="memo-box" style="margin-top:8px;"><div class="memo-box-title">🍳 キャンプ飯メモ</div>${filledMeals.map((m) => `<div class="schedule-row" style="font-size:0.9rem;"><span class="muted">${esc(m.label)}</span><strong>${esc(m.val)}</strong></div>`).join("")}</div>` : ""}
-        <div class="memo-box"><div class="memo-box-title">📝 我が家メモ（今回の計画）</div><p>${esc(plan.familyMemo || "メモなし")}</p></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px;">
-          <button type="button" class="btn btn-sm" id="homeGearCheckBtn">🧰 マイギア（残り${remainGears}点）</button>
-          <button type="button" class="btn btn-sm btn-outline" id="homeShopCheckBtn">🛒 買い出し（残り${remainShop}点）</button>
-          ${camp?.weatherCheckUrl ? `<a class="btn btn-sm btn-outline" href="${esc(camp.weatherCheckUrl)}" target="_blank" rel="noopener">キャンプ様子見 ↗</a>` : ""}
-          <a class="btn btn-sm btn-outline" href="${gmapUrl}" target="_blank" rel="noopener">Googleマップ経路 ↗</a>
-        </div>
       ` : "<p class='muted'>まだ計画がありません。「探す」タブからキャンプ場を選んで「計画する」を押してください。</p>"}
     </div>
   `;
@@ -782,6 +811,13 @@ function renderHome(root) {
     loadCampDatesWeather(lat, lng, plan.date, plan.nights || 1, "homeWeather");
     document.getElementById("homeGearCheckBtn")?.addEventListener("click", () => openHomeGearChecklistModal(plan));
     document.getElementById("homeShopCheckBtn")?.addEventListener("click", () => openPlanShoppingModal(plan));
+    document.getElementById("homePackingCheckBtn")?.addEventListener("click", () => {
+      state.tab = "lists";
+      state.gearSubTab = "packing";
+      setupBottomNav();
+      render();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
   }
 }
 
