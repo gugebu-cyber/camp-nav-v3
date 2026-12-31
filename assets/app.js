@@ -744,6 +744,12 @@ function renderHome(root) {
         <div style="background:#2d5a43;color:#fff;border-radius:10px;padding:10px 14px;text-align:center;font-weight:800;font-size:1.15rem;letter-spacing:0.5px;margin-bottom:10px;">
           ${esc(countdown)}
         </div>
+                ${(() => {
+          const endD = new Date(`${plan.date}T00:00:00`); endD.setDate(endD.getDate() + Math.max(1, Number(plan.nights || 1)));
+          return toLocalIsoDate(new Date()) >= toLocalIsoDate(endD)
+            ? `<button type="button" class="btn btn-sm" id="homeToLogBtn" style="width:100%;margin-bottom:10px;padding:10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-weight:700;">📝 このキャンプを記録に残す</button>`
+            : "";
+        })()}
         <div class="muted" style="font-size:0.88rem;margin-bottom:2px;">${esc(formatStayRange(plan.date, plan.nights || 1))}</div>
         <p style="margin:2px 0 10px;font-size:1.25rem;font-weight:700;color:#2d5a43;text-decoration:underline;text-underline-offset:6px;"><strong>${esc(campName)}</strong></p>
 
@@ -812,6 +818,16 @@ function renderHome(root) {
     document.getElementById("homeGearCheckBtn")?.addEventListener("click", () => openHomeGearChecklistModal(plan));
     document.getElementById("homeShopCheckBtn")?.addEventListener("click", () => openPlanShoppingModal(plan));
     document.getElementById("homePackingCheckBtn")?.addEventListener("click", () => {
+          document.getElementById("homeToLogBtn")?.addEventListener("click", () => {
+      const mealLines = mealSlots.map((s) => (plan?.meals?.[s.key] || "").trim() ? `・${s.label}：${plan.meals[s.key].trim()}` : "").filter(Boolean);
+      const preMemo = mealLines.length ? `【キャンプ飯】\n${mealLines.join("\n")}\n\n` : "";
+      openLogEditModal(null, {
+        date: plan.date,
+        nights: plan.nights || 1,
+        campName: campName,
+        memo: preMemo
+      });
+    });
       state.tab = "lists";
       state.gearSubTab = "packing";
       setupBottomNav();
@@ -1739,16 +1755,65 @@ function openGearEditModal(gearId, root) {
  * 5. 記録画面（説明文なし＆高画質1200px保存＆写真1枚ずつ削除対応）
  * ============================================================================ */
 function renderLogs(root) {
+  const totalCount = state.logs.length;
+  const totalNights = state.logs.reduce((sum, l) => sum + Math.max(1, Number(l.nights || 1)), 0);
+
+  const byYear = {};
+  state.logs.forEach((l) => {
+    const y = (l.date || "").slice(0, 4) || "その他";
+    if (!byYear[y]) byYear[y] = [];
+    byYear[y].push(l);
+  });
+  const years = Object.keys(byYear).sort((a, b) => b.localeCompare(a));
+
+  const getSeasonBadge = (dateStr = "") => {
+    const m = Number((dateStr || "").slice(5, 7));
+    if ([12, 1, 2].includes(m)) return "❄️冬";
+    if ([3, 4, 5].includes(m)) return "🌸春";
+    if ([6, 7, 8].includes(m)) return "☀️夏";
+    if ([9, 10, 11].includes(m)) return "🍁秋";
+    return "";
+  };
+
   root.innerHTML = `
-    <div class="card"><div class="row" style="justify-content:space-between;"><h2 style="margin:0;">キャンプ記録（${state.logs.length}件）</h2><button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button></div></div>
-    <div class="log-grid">
-      ${state.logs.map((l) => `
-        <div class="log-tile" data-open-log="${l.id}">
-          ${l.photos && l.photos[0] ? `<img src="${l.photos[0]}" alt="${esc(l.campName || "")}">` : `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 120'%3E%3Crect width='200' height='120' fill='%23dcebe2'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='32'%3E%E2%9B%BA%3C/text%3E%3C/svg%3E" alt="写真なし">`}
-          <div class="log-tile-body"><div class="log-tile-title">${esc(l.campName || "キャンプ記録")}</div><div class="log-tile-date">${esc(l.date || "")}</div></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <div>
+          <h2 style="margin:0;">キャンプ記録</h2>
+          <div class="muted" style="font-size:0.8rem;margin-top:2px;">累計 <strong>${totalCount}回</strong> / <strong>${totalNights}泊</strong></div>
         </div>
-      `).join("")}
+        <button type="button" class="btn btn-sm" id="addLogBtn">+ 記録を追加</button>
+      </div>
     </div>
+    ${years.length ? years.map((y) => `
+      <div style="margin:12px 4px 6px;font-weight:800;font-size:0.95rem;color:#2d5a43;display:flex;align-items:center;gap:6px;">
+        <span>${esc(y)}年</span>
+        <span class="badge" style="font-size:0.72rem;font-weight:700;">${byYear[y].length}回</span>
+      </div>
+      <div class="log-grid">
+        ${byYear[y].map((l) => {
+          const season = getSeasonBadge(l.date);
+          const nightsLabel = `${Math.max(1, Number(l.nights || 1))}泊`;
+          const photoCount = Array.isArray(l.photos) ? l.photos.length : 0;
+          return `
+            <div class="log-tile" data-open-log="${l.id}" style="position:relative;">
+              ${l.photos && l.photos[0]
+                ? `<img src="${l.photos[0]}" alt="${esc(l.campName || "")}" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;">`
+                : `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Crect width='200' height='150' fill='%23dcebe2'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='36'%3E%E2%9B%BA%3C/text%3E%3C/svg%3E" alt="写真なし" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;">`}
+              <div style="position:absolute;top:6px;right:6px;display:flex;gap:4px;">
+                ${season ? `<span style="background:rgba(0,0,0,0.62);color:#fff;font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:999px;">${season}</span>` : ""}
+                <span style="background:rgba(45,90,67,0.88);color:#fff;font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:999px;">${nightsLabel}</span>
+              </div>
+              ${photoCount > 1 ? `<span style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,0.58);color:#fff;font-size:0.68rem;padding:2px 6px;border-radius:999px;">📷${photoCount}</span>` : ""}
+              <div class="log-tile-body" style="padding:8px;">
+                <div class="log-tile-title" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;min-height:2.6em;font-size:0.88rem;">${esc(l.campName || "キャンプ記録")}</div>
+                <div class="log-tile-date" style="font-size:0.75rem;margin-top:2px;">${esc(l.date || "")}</div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `).join("") : `<div class="card"><p class="muted" style="margin:0;">まだ記録がありません。「+ 記録を追加」から思い出を残しましょう。</p></div>`}
   `;
   document.getElementById("addLogBtn").onclick = () => openLogEditModal();
   root.querySelectorAll("[data-open-log]").forEach((el) => { el.onclick = () => openLogDetailModal(el.dataset.openLog); });
@@ -1787,14 +1852,19 @@ function openLogDetailModal(logId) {
     await delItem("logs", l.id); state.logs = state.logs.filter((x) => x.id !== l.id); await markChange(); dlg.close(); render();
   };
 }
-function openLogEditModal(existing = null) {
+function openLogEditModal(existing = null, preset = null) {
   const dlg = document.getElementById("modalDialog"); const box = document.getElementById("modalContent");
+  const initDate = existing?.date || preset?.date || toLocalIsoDate();
+  const initNights = existing?.nights || preset?.nights || 1;
+  const initCamp = existing?.campName || preset?.campName || "";
+  const initMemo = existing?.memo || preset?.memo || "";
   box.innerHTML = `
     <h3>${existing ? "記録を編集" : "記録を追加"}</h3>
     <div class="form-stack">
-      <div class="grid-2"><label>日付<input id="lDate" type="date" value="${esc(existing?.date || toLocalIsoDate())}"></label><label>キャンプ場名<input id="lCamp" value="${esc(existing?.campName || "")}"></label></div>
-      <label>感想・メモ<textarea id="lMemo">${esc(existing?.memo || "")}</textarea></label>
-      <label>写真を追加（高画質で保存）<input id="lPhotos" type="file" accept="image/*" multiple></label>
+      <div class="grid-2"><label>日付<input id="lDate" type="date" value="${esc(initDate)}"></label><label>泊数<input id="lNights" type="number" min="1" value="${initNights}"></label></div>
+      <label>キャンプ場名<input id="lCamp" value="${esc(initCamp)}"></label>
+      <label>感想・メモ<textarea id="lMemo" rows="4">${esc(initMemo)}</textarea></label>
+      <label>写真を追加（最大7〜8枚目安）<input id="lPhotos" type="file" accept="image/*" multiple></label>
     </div>
     <div class="row" style="margin-top:12px;"><button type="button" class="btn" id="saveLogBtn">${existing ? "更新する" : "保存する"}</button><button type="button" class="btn btn-outline" id="cancelLogBtn">閉じる</button></div>
   `;
@@ -1802,17 +1872,20 @@ function openLogEditModal(existing = null) {
   document.getElementById("cancelLogBtn").onclick = () => { if (existing) openLogDetailModal(existing.id); else dlg.close(); };
   document.getElementById("saveLogBtn").onclick = async () => {
     const files = Array.from(document.getElementById("lPhotos").files || []);
-    /* ★ 拡大しても顔が潰れない高画質圧縮（最大1200px / 上限約280KB） */
-    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 1200, 0.78, 280000));
+    const newPhotos = []; for (const f of files) newPhotos.push(await compressImage(f, 960, 0.65, 110000));
+    const nightsVal = Math.max(1, Number(document.getElementById("lNights").value || 1));
     if (existing) {
-      existing.date = document.getElementById("lDate").value; existing.campName = document.getElementById("lCamp").value.trim();
-      existing.memo = document.getElementById("lMemo").value.trim(); existing.photos = [...(existing.photos || []), ...newPhotos];
+      existing.date = document.getElementById("lDate").value;
+      existing.nights = nightsVal;
+      existing.campName = document.getElementById("lCamp").value.trim();
+      existing.memo = document.getElementById("lMemo").value.trim();
+      existing.photos = [...(existing.photos || []), ...newPhotos];
       await putItem("logs", existing); await markChange(); render(); openLogDetailModal(existing.id);
     } else {
-      const log = { id: uid("log"), date: document.getElementById("lDate").value, campName: document.getElementById("lCamp").value.trim(), memo: document.getElementById("lMemo").value.trim(), photos: newPhotos };
+      const log = { id: uid("log"), date: document.getElementById("lDate").value, nights: nightsVal, campName: document.getElementById("lCamp").value.trim(), memo: document.getElementById("lMemo").value.trim(), photos: newPhotos };
       upsertById(state.logs, log);
       state.logs.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-      await putItem("logs", log); await markChange(); dlg.close(); render();
+      await putItem("logs", log); await markChange(); dlg.close(); state.tab = "logs"; setupBottomNav(); render();
     }
   };
 }
